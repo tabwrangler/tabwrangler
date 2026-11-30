@@ -7,8 +7,8 @@ let initPromise: Promise<void> | undefined;
 const AppWindows = {
   // Loads the IDs of all open app windows. Later changes arrive through the listeners below.
   init(): Promise<void> {
-    // Firefox for Android has no windows API.
-    if (!chrome.windows) return Promise.resolve();
+    // Firefox opens web apps in normal windows. Firefox for Android has no windows API.
+    if (!HAS_APP_WINDOWS || !chrome.windows) return Promise.resolve();
     initPromise ??= chrome.windows.getAll({ windowTypes: ["app"] }).then((windows) => {
       windows.forEach((window) => {
         if (window.id != null) appWindowIds.add(window.id);
@@ -23,14 +23,15 @@ const AppWindows = {
 };
 
 // Registered when the module loads so a service worker adds them synchronously on its first turn.
-// Without a filter, window events include app windows.
-if (chrome.windows) {
+// Firefox throws on a window event filter.
+if (HAS_APP_WINDOWS && chrome.windows) {
+  const filter: chrome.windows.WindowEventFilter = { windowTypes: ["app"] };
   chrome.windows.onCreated.addListener((window) => {
-    if (window.type === "app" && window.id != null) appWindowIds.add(window.id);
-  });
+    if (window.id != null) appWindowIds.add(window.id);
+  }, filter);
   chrome.windows.onRemoved.addListener((windowId) => {
     appWindowIds.delete(windowId);
-  });
+  }, filter);
 }
 
 export default AppWindows;

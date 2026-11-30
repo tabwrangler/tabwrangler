@@ -6,8 +6,12 @@ function loadAppWindows(openWindows: Partial<chrome.windows.Window>[]) {
   Object.assign(chrome, {
     windows: {
       getAll: jest.fn(() => Promise.resolve(openWindows)),
-      onCreated: { addListener: (listener: WindowListener) => (listeners.created = listener) },
-      onRemoved: { addListener: (listener: RemovedListener) => (listeners.removed = listener) },
+      onCreated: {
+        addListener: jest.fn((listener: WindowListener) => (listeners.created = listener)),
+      },
+      onRemoved: {
+        addListener: jest.fn((listener: RemovedListener) => (listeners.removed = listener)),
+      },
     },
   });
   let appWindows!: typeof import("./appWindows").default;
@@ -19,6 +23,7 @@ function loadAppWindows(openWindows: Partial<chrome.windows.Window>[]) {
 
 afterEach(() => {
   Object.assign(chrome, { windows: undefined });
+  Object.assign(globalThis, { HAS_APP_WINDOWS: true });
 });
 
 describe("appWindows", () => {
@@ -32,11 +37,22 @@ describe("appWindows", () => {
   test("adds app windows as they open and removes them as they close", async () => {
     const { appWindows, listeners } = loadAppWindows([]);
     await appWindows.init();
+    const filter = { windowTypes: ["app"] };
+    expect(chrome.windows.onCreated.addListener).toHaveBeenCalledWith(expect.any(Function), filter);
+    expect(chrome.windows.onRemoved.addListener).toHaveBeenCalledWith(expect.any(Function), filter);
     listeners.created!({ id: 8, type: "app" } as chrome.windows.Window);
-    listeners.created!({ id: 9, type: "normal" } as chrome.windows.Window);
     expect(appWindows.has(8)).toBe(true);
-    expect(appWindows.has(9)).toBe(false);
     listeners.removed!(8);
     expect(appWindows.has(8)).toBe(false);
+  });
+
+  test("does nothing in builds without app windows", async () => {
+    Object.assign(globalThis, { HAS_APP_WINDOWS: false });
+    const { appWindows } = loadAppWindows([{ id: 7, type: "app" }]);
+    await appWindows.init();
+    expect(chrome.windows.getAll).not.toHaveBeenCalled();
+    expect(chrome.windows.onCreated.addListener).not.toHaveBeenCalled();
+    expect(chrome.windows.onRemoved.addListener).not.toHaveBeenCalled();
+    expect(appWindows.has(7)).toBe(false);
   });
 });

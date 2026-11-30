@@ -754,7 +754,10 @@ function RuleForm({
                   }}
                   value={condition.type}
                 >
-                  {CONDITION_TYPES.map((type) => (
+                  {CONDITION_TYPES.filter(
+                    // A rule imported from a Chromium build keeps its condition.
+                    (type) => HAS_APP_WINDOWS || type !== "appWindow" || type === condition.type,
+                  ).map((type) => (
                     <option
                       // Conditions without text have nothing to configure, so repeating one in a
                       // rule changes nothing.

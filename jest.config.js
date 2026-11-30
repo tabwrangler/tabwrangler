@@ -12,6 +12,7 @@ module.exports = {
 
   // A set of global variables that need to be available in all test environments
   globals: {
+    HAS_APP_WINDOWS: true,
     HAS_FAVICON_API: false,
   },
 

@@ -30,6 +30,15 @@ beforeEach(() => {
   window.matchMedia = jest.fn(() => ({ matches: true }) as MediaQueryList);
 });
 
+afterEach(() => {
+  Object.assign(globalThis, { HAS_APP_WINDOWS: true });
+});
+
+function conditionTypeOptions(): (string | null)[] {
+  const select = screen.getByLabelText("options_tabRules_condition");
+  return Array.from(select.querySelectorAll("option"), (option) => option.getAttribute("value"));
+}
+
 function lastSavedTabRules(onSaveSetting: jest.Mock): TabRulesConfig {
   const [key, value] = onSaveSetting.mock.lastCall;
   expect(key).toBe("tabRules");
@@ -458,6 +467,29 @@ describe("TabRules", () => {
       then: { action: "lock" },
     });
     expect(screen.getByText("options_tabRules_condition_appWindow")).toBeTruthy();
+  });
+
+  test("leaves out the app window condition in builds without app windows", () => {
+    Object.assign(globalThis, { HAS_APP_WINDOWS: false });
+    render(<TabRules onSaveSetting={jest.fn()} />);
+    fireEvent.click(screen.getByText("options_tabRules_addRule"));
+    expect(conditionTypeOptions()).not.toContain("appWindow");
+    expect(conditionTypeOptions()).toContain("pinned");
+  });
+
+  test("keeps the app window condition of an imported rule in builds without app windows", () => {
+    Object.assign(globalThis, { HAS_APP_WINDOWS: false });
+    (mockSettings.tabRules as TabRulesConfig).rules.unshift({
+      id: "apps",
+      match: "every",
+      when: [{ type: "appWindow" }],
+      then: { action: "lock" },
+    });
+    render(<TabRules onSaveSetting={jest.fn()} />);
+    fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[0]);
+    expect(screen.getByLabelText<HTMLSelectElement>("options_tabRules_condition").value).toBe(
+      "appWindow",
+    );
   });
 
   test("shows the migrated pinned rule", () => {

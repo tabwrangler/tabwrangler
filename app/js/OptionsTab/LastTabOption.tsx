@@ -1,39 +1,33 @@
-import { type LastTabBehaviorOption, type SettingsSchema } from "../settings";
+import { type SettingsSchema } from "../settings";
 import useSetting from "../useSetting";
 
 interface Props {
   onSaveSetting: <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
 }
 
-const MESSAGES: Record<LastTabBehaviorOption, string> = {
-  closeWindow: "options_option_lastTabBehavior_closeWindow",
-  newTab: "options_option_lastTabBehavior_newTab",
-};
-
 export default function LastTabOption({ onSaveSetting }: Props) {
   const lastTabBehavior = useSetting("lastTabBehavior");
 
   return (
-    <>
-      <label className="form-label mt-3">
-        <strong>{chrome.i18n.getMessage("options_option_lastTabBehavior_label")}</strong>
+    <div className="form-check form-switch mb-1">
+      <input
+        aria-describedby="lastTabBehavior-help"
+        checked={lastTabBehavior === "newTab"}
+        className="form-check-input"
+        id="lastTabBehavior"
+        name="lastTabBehavior"
+        onChange={(event) =>
+          onSaveSetting("lastTabBehavior", event.target.checked ? "newTab" : "closeWindow")
+        }
+        role="switch"
+        type="checkbox"
+      />
+      <label className="form-check-label" htmlFor="lastTabBehavior">
+        {chrome.i18n.getMessage("options_option_lastTabBehavior_label")}
       </label>
-      {(Object.keys(MESSAGES) as LastTabBehaviorOption[]).map((value) => (
-        <div className="form-check" key={value}>
-          <input
-            checked={lastTabBehavior === value}
-            className="form-check-input"
-            id={`lastTabBehavior-${value}`}
-            name="lastTabBehavior"
-            onChange={() => onSaveSetting("lastTabBehavior", value)}
-            type="radio"
-            value={value}
-          />
-          <label className="form-check-label" htmlFor={`lastTabBehavior-${value}`}>
-            {chrome.i18n.getMessage(MESSAGES[value])}
-          </label>
-        </div>
-      ))}
-    </>
+      <div className="form-text mt-0" id="lastTabBehavior-help">
+        {chrome.i18n.getMessage("options_option_lastTabBehavior_help")}
+      </div>
+    </div>
   );
 }

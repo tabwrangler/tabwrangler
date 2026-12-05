@@ -10,19 +10,30 @@ beforeEach(() => {
 });
 
 describe("LastTabOption", () => {
-  test("shows the two choices as radio buttons, with the saved one checked", () => {
-    mockSettings.lastTabBehavior = "newTab";
+  test("shows one switch, off for closeWindow", () => {
     render(<LastTabOption onSaveSetting={jest.fn()} />);
-    const radios = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
-    expect(radios).toEqual(["closeWindow", "newTab"]);
-    expect(screen.getByRole("radio", { checked: true })).toHaveProperty("value", "newTab");
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(
+      screen.getByRole("switch", { name: "options_option_lastTabBehavior_label" }),
+    ).toHaveProperty("checked", false);
   });
 
-  test("saves the radio at once", () => {
+  test("shows the switch on for newTab", () => {
+    mockSettings.lastTabBehavior = "newTab";
+    render(<LastTabOption onSaveSetting={jest.fn()} />);
+    expect(screen.getByRole("switch")).toHaveProperty("checked", true);
+  });
+
+  test("saves newTab when turned on and closeWindow when turned off", () => {
     const onSaveSetting = jest.fn();
-    render(<LastTabOption onSaveSetting={onSaveSetting} />);
-    fireEvent.click(screen.getAllByRole("radio")[1]);
-    expect(onSaveSetting.mock.calls).toEqual([["lastTabBehavior", "newTab"]]);
+    const { rerender } = render(<LastTabOption onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getByRole("switch"));
+    mockSettings.lastTabBehavior = "newTab";
+    rerender(<LastTabOption onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getByRole("switch"));
+    expect(onSaveSetting.mock.calls).toEqual([
+      ["lastTabBehavior", "newTab"],
+      ["lastTabBehavior", "closeWindow"],
+    ]);
   });
 });

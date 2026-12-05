@@ -418,13 +418,9 @@
     "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
     "message": "Reset a tab's timer only after it is active for 1 second"
   },
-  "options_option_lastTabBehavior_help": {
-    "description": "Help text under the switch that replaces the last tab of a window with a New Tab page",
-    "message": "Keeps the window open instead of closing it with its last tab."
-  },
   "options_option_lastTabBehavior_label": {
     "description": "Label for the switch: when on, Tab Wrangler does not close the last tab of a window (which closes the window too), but shows the browser's New Tab page in it",
-    "message": "Replace the last tab with a New Tab page"
+    "message": "Keep windows open: turn the last tab into a New Tab page"
   },
   "options_option_minTabs_label": {
     "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",

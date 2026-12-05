@@ -16,6 +16,7 @@ describe("LastTabOption", () => {
     expect(
       screen.getByRole("switch", { name: "options_option_lastTabBehavior_label" }),
     ).toHaveProperty("checked", false);
+    expect(screen.queryByText("options_option_lastTabBehavior_help")).toBeNull();
   });
 
   test("shows the switch on for newTab", () => {

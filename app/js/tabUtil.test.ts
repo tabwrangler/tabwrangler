@@ -18,10 +18,11 @@ import {
   buildTabRulesFromLegacySettings,
   createUrlIncludesRule,
 } from "./tabRules";
+import settings, { type LastTabBehaviorOption } from "./settings";
 import { TabTimes } from "./types";
 import { TextEncoder } from "util";
 import { setSavedTabs } from "./actions/localStorageActions";
-import settings from "./settings";
+import { waitFor } from "@testing-library/react";
 
 function createTabRules({
   filterAudio = false,
@@ -220,6 +221,77 @@ describe("wrangleTabsAndPersist", () => {
       expect(size / testTabs.length).toBeLessThanOrEqual(AVERAGE_TAB_BYTES_SIZE);
     },
   );
+});
+
+describe("wrangleTabsAndPersist last tab of a window", () => {
+  // Window 1 holds tabs 1 and 2, and tab 2 is active. Window 2 holds tab 3.
+  const windowTabs: { [windowId: number]: chrome.tabs.Tab[] } = {
+    1: [createTab({ id: 1, windowId: 1 }), createTab({ active: true, id: 2, windowId: 1 })],
+    2: [createTab({ id: 3, windowId: 2 })],
+  };
+
+  function mockSettings(lastTabBehavior: LastTabBehaviorOption) {
+    settings.cache.lockedIds = [];
+    settings.get = jest.fn().mockImplementation((key: keyof typeof settings.cache) => {
+      switch (key) {
+        case "lastTabBehavior":
+          return lastTabBehavior;
+        case "maxTabs":
+          return 100;
+        case "minTabs":
+          return 0;
+        default:
+          return settings.cache[key];
+      }
+    });
+    (chrome.tabs.query as jest.Mock).mockImplementation(({ windowId }: { windowId: number }) =>
+      Promise.resolve(windowTabs[windowId] ?? []),
+    );
+    chrome.tabs.update = jest.fn(() => Promise.resolve(undefined));
+  }
+
+  async function getTabTimes(): Promise<TabTimes> {
+    return (await chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} })).tabTimes;
+  }
+
+  test("keeps the last tab of a window on the New Tab page and restarts its timer", async () => {
+    mockSettings("newTab");
+    const startedAt = Date.now();
+    await wrangleTabsAndPersist([windowTabs[1][0], windowTabs[2][0]]);
+
+    await waitFor(async () => expect((await getTabTimes())["3"]).toBeGreaterThanOrEqual(startedAt));
+    expect(chrome.tabs.remove).toHaveBeenCalledTimes(1);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(1);
+    expect(chrome.tabs.update).toHaveBeenCalledTimes(1);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(3, { url: NEW_TAB_URL });
+    expect(settings.cache.lockedIds).toEqual([]);
+  });
+
+  test("keeps the active tab of a window on the New Tab page", async () => {
+    mockSettings("newTab");
+    await wrangleTabsAndPersist(windowTabs[1]);
+
+    await waitFor(() => expect(chrome.tabs.remove).toHaveBeenCalledTimes(1));
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(1);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(2, { url: NEW_TAB_URL });
+  });
+
+  test("removes the last tab when going to the New Tab page fails", async () => {
+    mockSettings("newTab");
+    chrome.tabs.update = jest.fn(() => Promise.reject(new Error("cannot go to URL")));
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    await wrangleTabsAndPersist(windowTabs[2]);
+
+    await waitFor(() => expect(chrome.tabs.remove).toHaveBeenCalledWith(3));
+  });
+
+  test("closes the window by default", async () => {
+    mockSettings("closeWindow");
+    await wrangleTabsAndPersist(windowTabs[2]);
+
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(3);
+    expect(chrome.tabs.update).not.toHaveBeenCalled();
+  });
 });
 
 describe("filter", () => {

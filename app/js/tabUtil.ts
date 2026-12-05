@@ -90,15 +90,13 @@ export function wrangleTabs(
     }
   }
 
-  if (tabIdsToRemove.length > 0)
-    tabIdsToRemove.forEach((tabId) => {
-      // * Intentionally not awaiting tab removal! If removal needs to be awaited then this func
-      //   must be rewritten to get store values before/after async ops.
-      // * Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func
-      //   signature then the *whole call* fails and closes nothing. Close all tabs possible.
-      //   @see https://github.com/tabwrangler/tabwrangler/issues/597
-      void chrome.tabs.remove(tabId);
-    });
+  // Intentionally not awaiting tab removal! If removal needs to be awaited then this func must be
+  // rewritten to get store values before/after async ops.
+  if (tabIdsToRemove.length > 0) {
+    if (settings.get("lastTabBehavior") === "newTab")
+      void removeTabsKeepingLastTab(tabs, tabIdsToRemove);
+    else removeTabs(tabIdsToRemove);
+  }
 
   // Trim saved tabs to the max allocated by the setting. Browser extension storage is limited and
   // thus cannot allow saved tabs to grow indefinitely.
@@ -110,6 +108,38 @@ export function wrangleTabs(
   }
 
   return savedTabs;
+}
+
+function removeTabs(tabIds: number[]) {
+  // Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func signature
+  // then the *whole call* fails and closes nothing. Close all tabs possible.
+  // @see https://github.com/tabwrangler/tabwrangler/issues/597
+  tabIds.forEach((tabId) => void chrome.tabs.remove(tabId));
+}
+
+/**
+ * Removes the tabs. In each window that would lose all of its tabs, keeps one tab instead: the tab
+ * goes to the New Tab page, and its timer starts again. When that fails, the tab is removed too.
+ */
+async function removeTabsKeepingLastTab(tabs: chrome.tabs.Tab[], tabIds: number[]) {
+  const tabIdsToRemove = new Set(tabIds);
+  const windowIds = new Set(tabs.map((tab) => tab.windowId));
+  await Promise.all(
+    Array.from(windowIds, async (windowId) => {
+      try {
+        const windowTabs = await chrome.tabs.query({ windowId });
+        if (!windowTabs.every((tab) => tab.id != null && tabIdsToRemove.has(tab.id))) return;
+        const lastTab = windowTabs.find((tab) => tab.active) ?? windowTabs[0];
+        if (lastTab?.id == null) return;
+        await chrome.tabs.update(lastTab.id, { url: NEW_TAB_URL });
+        tabIdsToRemove.delete(lastTab.id);
+        await updateLastAccessed(lastTab.id);
+      } catch (error) {
+        console.error("[removeTabsKeepingLastTab]", error);
+      }
+    }),
+  );
+  removeTabs(Array.from(tabIdsToRemove));
 }
 
 // Returns the tabs saved to the corral.

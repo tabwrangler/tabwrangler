@@ -10,6 +10,7 @@ import {
   shouldSaveToCorral,
   withElseRule,
 } from "./tabRules";
+import { describe, expect, test } from "vitest";
 import tabGroupTitles from "./tabGroupTitles";
 
 const LEGACY_DEFAULTS: LegacyRuleSettings = {

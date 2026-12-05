@@ -18,6 +18,7 @@ import {
   buildTabRulesFromLegacySettings,
   createUrlIncludesRule,
 } from "./tabRules";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { TabTimes } from "./types";
 import { TextEncoder } from "util";
 import { setSavedTabs } from "./actions/localStorageActions";
@@ -65,7 +66,7 @@ describe("wrangleTabsAndPersist", () => {
   test("wrangles new tabs", async () => {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore:next-line
-    settings.get = jest.fn(() => 5); //maxTabs
+    settings.get = vi.fn(() => 5); //maxTabs
 
     const testTabs = [createTab({ id: 2 }), createTab({ id: 3 }), createTab({ id: 4 })];
     await wrangleTabsAndPersist(testTabs);
@@ -95,7 +96,7 @@ describe("wrangleTabsAndPersist", () => {
   });
 
   test("replaces duplicate tab in the corral if exact URL matches", async () => {
-    settings.get = jest
+    settings.get = vi
       .fn()
       .mockImplementationOnce(() => 100)
       .mockImplementationOnce(() => "exactURLMatch");
@@ -114,7 +115,7 @@ describe("wrangleTabsAndPersist", () => {
   });
 
   test("replaces duplicate tab in the corral if hostname and title match", async () => {
-    settings.get = jest
+    settings.get = vi
       .fn()
       .mockImplementationOnce(() => 100)
       .mockImplementationOnce(() => "hostnameAndTitleMatch");
@@ -137,7 +138,7 @@ describe("wrangleTabsAndPersist", () => {
   });
 
   test("closes tabs without saving them when their stale rule doesn't save", async () => {
-    settings.get = jest
+    settings.get = vi
       .fn()
       .mockImplementationOnce(() => 100)
       .mockImplementationOnce(() => "exactURLMatch");
@@ -197,29 +198,26 @@ describe("wrangleTabsAndPersist", () => {
     expect(savedTabsSize / testTabs.length).toBeLessThanOrEqual(AVERAGE_TAB_BYTES_SIZE);
   });
 
-  test.failing(
-    "Tab saved size should not be higher than average (using getBytesInUse)",
-    async () => {
-      // respectively: 237, 1050 and 240 bytes as stored, when this test has been added
-      const testTabs = [
-        createTab({ id: 1, url: "https://www.github.com" }),
-        createTab({
-          id: 2,
-          url: "https://httpbin.org/get?a=longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls",
-        }),
-        createTab({ id: 3, url: "https://www.wikipedia.org" }),
-      ];
+  test.fails("Tab saved size should not be higher than average (using getBytesInUse)", async () => {
+    // respectively: 237, 1050 and 240 bytes as stored, when this test has been added
+    const testTabs = [
+      createTab({ id: 1, url: "https://www.github.com" }),
+      createTab({
+        id: 2,
+        url: "https://httpbin.org/get?a=longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls_longargumenttochecksizeofurls",
+      }),
+      createTab({ id: 3, url: "https://www.wikipedia.org" }),
+    ];
 
-      await wrangleTabsAndPersist(testTabs);
+    await wrangleTabsAndPersist(testTabs);
 
-      // StorageLocalPersistState has some extra overhead compared to the bare `savedTabs`
-      // but AVERAGE_TAB_BYTES_SIZE should be generous enough to cover that
-      const size = await chrome.storage.local.getBytesInUse();
+    // StorageLocalPersistState has some extra overhead compared to the bare `savedTabs`
+    // but AVERAGE_TAB_BYTES_SIZE should be generous enough to cover that
+    const size = await chrome.storage.local.getBytesInUse();
 
-      expect(size).toBeGreaterThan(0); // fails here because getBytesInUse() returns 0 in nodejs
-      expect(size / testTabs.length).toBeLessThanOrEqual(AVERAGE_TAB_BYTES_SIZE);
-    },
-  );
+    expect(size).toBeGreaterThan(0); // fails here because getBytesInUse() returns 0 in nodejs
+    expect(size / testTabs.length).toBeLessThanOrEqual(AVERAGE_TAB_BYTES_SIZE);
+  });
 });
 
 describe("filter", () => {
@@ -438,7 +436,7 @@ describe("findTabsToCloseCandidates", () => {
   const OLD_TIME = 0; // always older than any real cutOff
 
   function mockSettings({ minTabs = 2, stayOpen = 60_000 } = {}) {
-    settings.get = jest.fn().mockImplementation((key: string) => {
+    settings.get = vi.fn().mockImplementation((key: string) => {
       switch (key) {
         case "minTabs":
           return minTabs;
@@ -452,7 +450,7 @@ describe("findTabsToCloseCandidates", () => {
           return undefined;
       }
     });
-    jest.spyOn(settings, "stayOpen").mockReturnValue(stayOpen);
+    vi.spyOn(settings, "stayOpen").mockReturnValue(stayOpen);
   }
 
   test("returns [] when total tabs does not exceed minTabs", () => {

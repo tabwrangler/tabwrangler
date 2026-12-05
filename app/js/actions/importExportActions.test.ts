@@ -9,21 +9,23 @@ import {
   readImportFile,
 } from "./importExportActions";
 import Settings, { SETTINGS_DEFAULTS } from "../settings";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { Mock } from "vitest";
 import type { TabRulesConfig } from "../tabRules";
 import { TextEncoder } from "util";
 
 Object.assign(global, { TextEncoder });
 
 // The context menu is created by a `createContextMenu` setter, which needs build-time globals.
-jest.mock("../menus", () => ({
+vi.mock("../menus", () => ({
   __esModule: true,
-  default: { create: jest.fn(), destroy: jest.fn() },
+  default: { create: vi.fn(), destroy: vi.fn() },
 }));
 
 // Chrome leaves keys that are not stored out of the result. The mock returns them as `undefined`,
 // which would replace the defaults `settings` holds.
-const mockSyncGet = (chrome.storage.sync.get as jest.Mock).getMockImplementation()!;
-(chrome.storage.sync.get as jest.Mock).mockImplementation(async (keys: unknown) => {
+const mockSyncGet = (chrome.storage.sync.get as Mock).getMockImplementation()!;
+(chrome.storage.sync.get as Mock).mockImplementation(async (keys: unknown) => {
   const items: Record<string, unknown> = await mockSyncGet(keys);
   return Object.fromEntries(Object.entries(items).filter(([, value]) => value !== undefined));
 });
@@ -108,9 +110,9 @@ beforeEach(async () => {
   await chrome.storage.local.clear();
   resetSettings();
   chrome.permissions = {
-    contains: jest.fn(() => Promise.resolve(true)),
+    contains: vi.fn(() => Promise.resolve(true)),
   } as unknown as typeof chrome.permissions;
-  (chrome.i18n.getMessage as jest.Mock).mockImplementation((key: string) => key);
+  (chrome.i18n.getMessage as Mock).mockImplementation((key: string) => key);
 });
 
 describe("exportData", () => {
@@ -375,7 +377,7 @@ describe("readImportFile", () => {
   });
 
   test("checks pausing while idle against the browser permission", async () => {
-    (chrome.permissions.contains as jest.Mock).mockResolvedValue(false);
+    (chrome.permissions.contains as Mock).mockResolvedValue(false);
     const parsed = await readImportFile(
       fileEvent({ version: 2, settings: { minTabs: 3, pauseWhenIdle: true } }),
     );

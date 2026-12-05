@@ -12,11 +12,7 @@ import {
   setTabTime,
   setTabTimes,
 } from "./actions/localStorageActions";
-import settings, {
-  LastTabBehaviorOption,
-  SettingsSchema,
-  SettingsSchemaWrangleOption,
-} from "./settings";
+import settings, { SettingsSchema, SettingsSchemaWrangleOption } from "./settings";
 import { ACTIVE_TAB_TIMER_FREEZE_WINDOW_MS } from "./constants";
 import { TabTimes } from "./types";
 import { sortBy } from "lodash-es";
@@ -97,9 +93,9 @@ export function wrangleTabs(
   // Intentionally not awaiting tab removal! If removal needs to be awaited then this func must be
   // rewritten to get store values before/after async ops.
   if (tabIdsToRemove.length > 0) {
-    const lastTabUrl = getLastTabUrl(settings.get("lastTabBehavior"), settings.get("lastTabUrl"));
-    if (lastTabUrl == null) removeTabs(tabIdsToRemove);
-    else void removeTabsKeepingLastTab(tabs, tabIdsToRemove, lastTabUrl);
+    if (settings.get("lastTabBehavior") === "newTab")
+      void removeTabsKeepingLastTab(tabs, tabIdsToRemove);
+    else removeTabs(tabIdsToRemove);
   }
 
   // Trim saved tabs to the max allocated by the setting. Browser extension storage is limited and
@@ -114,38 +110,6 @@ export function wrangleTabs(
   return savedTabs;
 }
 
-/**
- * Returns `value` as an absolute URL, with "https://" added when it has no scheme, or null when it
- * is empty or not a URL.
- */
-export function parseLastTabUrl(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  // "host:port" looks like a scheme, but it is not one.
-  const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(trimmed) && !/^[^:/]+:\d+(?:[/?#]|$)/.test(trimmed);
-  const withScheme = hasScheme ? trimmed : `https://${trimmed}`;
-  try {
-    return new URL(withScheme).href;
-  } catch {
-    return null;
-  }
-}
-
-// The URL for the last tab of a window, or null when Tab Wrangler closes the last tab.
-export function getLastTabUrl(
-  lastTabBehavior: LastTabBehaviorOption,
-  lastTabUrl: string,
-): string | null {
-  switch (lastTabBehavior) {
-    case "blank":
-      return "about:blank";
-    case "url":
-      return parseLastTabUrl(lastTabUrl);
-    default:
-      return null;
-  }
-}
-
 function removeTabs(tabIds: number[]) {
   // Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func signature
   // then the *whole call* fails and closes nothing. Close all tabs possible.
@@ -155,9 +119,9 @@ function removeTabs(tabIds: number[]) {
 
 /**
  * Removes the tabs. In each window that would lose all of its tabs, keeps one tab instead: the tab
- * goes to `url` and is locked. When either step fails, the tab is removed too.
+ * goes to the New Tab page, and its timer starts again. When that fails, the tab is removed too.
  */
-async function removeTabsKeepingLastTab(tabs: chrome.tabs.Tab[], tabIds: number[], url: string) {
+async function removeTabsKeepingLastTab(tabs: chrome.tabs.Tab[], tabIds: number[]) {
   const tabIdsToRemove = new Set(tabIds);
   const windowIds = new Set(tabs.map((tab) => tab.windowId));
   await Promise.all(
@@ -167,9 +131,9 @@ async function removeTabsKeepingLastTab(tabs: chrome.tabs.Tab[], tabIds: number[
         if (!windowTabs.every((tab) => tab.id != null && tabIdsToRemove.has(tab.id))) return;
         const lastTab = windowTabs.find((tab) => tab.active) ?? windowTabs[0];
         if (lastTab?.id == null) return;
-        await chrome.tabs.update(lastTab.id, { url });
-        await settings.lockTab(lastTab);
+        await chrome.tabs.update(lastTab.id, { url: NEW_TAB_URL });
         tabIdsToRemove.delete(lastTab.id);
+        await updateLastAccessed(lastTab.id);
       } catch (error) {
         console.error("[removeTabsKeepingLastTab]", error);
       }

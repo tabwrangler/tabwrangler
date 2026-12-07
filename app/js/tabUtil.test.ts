@@ -1,6 +1,7 @@
 import {
   AVERAGE_TAB_BYTES_SIZE,
   type WrangleNowSettings,
+  excludeTimeSince,
   findPositionByHostnameAndTitle,
   findPositionByURL,
   findTabToFreeze,
@@ -307,7 +308,7 @@ describe("getTabLockStatus", () => {
     const rule = {
       id: "video",
       match: "every" as const,
-      when: [{ type: "active" as const }, { type: "audible" as const }],
+      when: [{ type: "current" as const }, { type: "audible" as const }],
       then: { action: "pauseTimers" as const },
     };
     const tabRules = {
@@ -437,6 +438,20 @@ describe("getTabLockStatus", () => {
         lockedWindowIds: [7],
       }),
     ).toEqual({ locked: true, reason: "window" });
+  });
+});
+
+describe("excludeTimeSince", () => {
+  test("adds the time since then back to every tab", () => {
+    const tabTimes: TabTimes = { 1: 1_000, 2: 4_000 };
+    excludeTimeSince(tabTimes, 5_000, 10_000);
+    expect(tabTimes).toEqual({ 1: 6_000, 2: 9_000 });
+  });
+
+  test("leaves a tab used since then with a full timer", () => {
+    const tabTimes: TabTimes = { 1: 8_000, 2: 10_000 };
+    excludeTimeSince(tabTimes, 5_000, 10_000);
+    expect(tabTimes).toEqual({ 1: 10_000, 2: 10_000 });
   });
 });
 

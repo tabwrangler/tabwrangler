@@ -1,8 +1,6 @@
 import {
   type LegacyRuleSettings,
-  type TabRule,
   type TabRulesConfig,
-  alwaysPausesTimers,
   buildTabRulesFromLegacySettings,
   findElseRule,
   findMatchingRule,
@@ -387,10 +385,10 @@ describe("withElseRule", () => {
   });
 });
 
-describe("active condition", () => {
+describe("current condition", () => {
   const config: TabRulesConfig = {
     version: 1,
-    rules: [{ id: "a", match: "every", when: [{ type: "active" }], then: { action: "lock" } }],
+    rules: [{ id: "a", match: "every", when: [{ type: "current" }], then: { action: "lock" } }],
   };
 
   beforeEach(() => {
@@ -433,7 +431,7 @@ describe("findTimerPausingTab", () => {
       {
         id: "video",
         match: "every",
-        when: [{ type: "url", op: "includes", value: "youtube.com" }, { type: "active" }],
+        when: [{ type: "url", op: "includes", value: "youtube.com" }, { type: "current" }],
         then: { action: "pauseTimers" },
       },
       { id: "pinned", match: "every", when: [{ type: "pinned" }], then: { action: "lock" } },
@@ -502,37 +500,6 @@ describe("isLockOutcome", () => {
   test("is false for going stale and for no outcome", () => {
     expect(isLockOutcome({ action: "stale", afterSeconds: 60, save: "corral" })).toBe(false);
     expect(isLockOutcome(null)).toBe(false);
-  });
-});
-
-describe("alwaysPausesTimers", () => {
-  const url = { type: "url", op: "includes", value: "youtube.com" } as const;
-  const rule = (fields: Partial<TabRule>): TabRule => ({
-    id: "a",
-    match: "every",
-    when: [],
-    then: { action: "pauseTimers" },
-    ...fields,
-  });
-
-  test("is true for a rule without conditions, which matches every tab", () => {
-    expect(alwaysPausesTimers(rule({}))).toBe(true);
-  });
-
-  test("is true when any active tab matches, since every window has one", () => {
-    expect(alwaysPausesTimers(rule({ when: [{ type: "active" }] }))).toBe(true);
-    expect(alwaysPausesTimers(rule({ match: "some", when: [url, { type: "active" }] }))).toBe(true);
-  });
-
-  test("is false when the active tab must also match another condition", () => {
-    expect(alwaysPausesTimers(rule({ when: [url, { type: "active" }] }))).toBe(false);
-    expect(alwaysPausesTimers(rule({ when: [url] }))).toBe(false);
-  });
-
-  test("is false for rules that do not pause timers", () => {
-    expect(alwaysPausesTimers(rule({ then: { action: "lock" }, when: [{ type: "active" }] }))).toBe(
-      false,
-    );
   });
 });
 

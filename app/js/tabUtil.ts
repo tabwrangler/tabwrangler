@@ -196,6 +196,15 @@ export type TabLockStatus =
   | { locked: true; reason: "rule"; rule: TabRule }
   | { locked: true; reason: "window" };
 
+/**
+ * Adds the time since `sinceMs` back to every tab's time, so it does not count against the tab. A
+ * tab used since then stays at `nowMs`: a full timer.
+ */
+export function excludeTimeSince(tabTimes: TabTimes, sinceMs: number, nowMs: number): void {
+  for (const tabId of Object.keys(tabTimes))
+    tabTimes[tabId] = Math.min(tabTimes[tabId] + nowMs - sinceMs, nowMs);
+}
+
 export function getTabLockStatus(
   tab: chrome.tabs.Tab,
   { lockedIds, lockedWindowIds, tabRules }: LockSettings,

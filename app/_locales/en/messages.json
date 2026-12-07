@@ -672,10 +672,6 @@
       }
     }
   },
-  "tabLock_minTabsBadge_rulePaused": {
-    "description": "Tooltip on the tab count badge while a Tab Rule is pausing all tab timers",
-    "message": "Paused by a Tab Rule: tabs will NOT auto-close"
-  },
   "tabLock_minTabsBadge_paused": {
     "description": "Min-tabs badge tooltip when the extension is paused.",
     "message": "Extension paused: tabs will NOT auto-close"
@@ -713,8 +709,14 @@
     "message": "Outside active hours: timers do NOT count down"
   },
   "tabLock_timerRulePaused_tooltip": {
-    "description": "Tooltip on a tab's timer while a Tab Rule is pausing all tab timers",
-    "message": "Paused by a Tab Rule: timers do NOT count down"
+    "description": "Tooltip shown next to a tab's paused countdown while a Tab Rule is pausing all tab timers. The placeholder is that rule's conditions, like 'URL includes example.com AND Current tab'.",
+    "message": "Paused by the Tab Rule \"$RULE$\": timers do NOT count down",
+    "placeholders": {
+      "rule": {
+        "content": "$1",
+        "example": "URL includes example.com AND Current tab"
+      }
+    }
   },
   "tabLock_timerPaused_tooltip": {
     "description": "Tooltip shown next to a tab's paused countdown while the extension is paused",
@@ -995,8 +997,8 @@
     "message": "Pause all tab timers"
   },
   "options_tabRules_action_pauseTimers_help": {
-    "description": "Help text shown under the 'Pause all tab timers' action while editing a Tab Rule. 'Active tab' is the name of a rule condition.",
-    "message": "While a tab matches this rule, no tab's timer counts down and no tabs are closed. Add the \"Active tab\" condition to pause only while that tab is the one in view: the selected tab of the browser window in front."
+    "description": "Help text shown under the 'Pause all tab timers' action while editing a Tab Rule. 'Current tab' is the name of a rule condition.",
+    "message": "While a tab matches this rule, no tab's timer counts down and no tabs are closed. Add the \"Current tab\" condition to pause only while you are on that tab."
   },
   "options_tabRules_action_stale": {
     "description": "Tab rule action in the action menu, followed by inputs for how long matching tabs must be inactive before they're marked stale and can be auto-closed",
@@ -1036,13 +1038,17 @@
     "description": "Accessible label for the menu choosing what a tab rule checks, like whether the URL includes some text",
     "message": "Condition"
   },
-  "options_tabRules_condition_active": {
-    "description": "Tab Rule condition matching the tab in view: the selected tab of the browser window in front. The selected tabs of windows behind it do not match.",
-    "message": "Active tab"
-  },
   "options_tabRules_condition_appWindow": {
     "description": "Tab rule condition matching tabs in an app window, like an installed web app (PWA) that opens in its own window. The tab is the implied subject, as in \"If in an app window, then lock tab\"",
     "message": "In an app window"
+  },
+  "options_tabRules_condition_current": {
+    "description": "Tab rule condition matching the tab the user is on: the selected tab of the browser window used last. The tab is the implied subject, as in \"If current tab, then pause all tab timers\"",
+    "message": "Current tab"
+  },
+  "options_tabRules_condition_current_help": {
+    "description": "Tooltip explaining the 'Current tab' tab rule condition",
+    "message": "The selected tab of the browser window you used last. Selected tabs in other windows don't match."
   },
   "options_tabRules_condition_audible": {
     "description": "Tab rule condition matching tabs that are currently playing audio. The tab is the implied subject, as in \"If playing audio, then lock tab\"",
@@ -1153,10 +1159,6 @@
   "options_tabRules_or": {
     "description": "Connector shown between a tab rule's conditions when any one of them can match. Shown in uppercase",
     "message": "OR"
-  },
-  "options_tabRules_pauseTimersAlways": {
-    "description": "Error shown when a Tab Rule with the 'Pause all tab timers' action would match whichever tab is in view. 'Active tab' is the name of a rule condition.",
-    "message": "There is always an active tab, so this rule would pause timers all the time. Combine \"Active tab\" with another condition using AND."
   },
   "options_tabRules_remove": {
     "description": "Accessible label for the button that removes a tab rule",

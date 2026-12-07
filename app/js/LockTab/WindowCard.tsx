@@ -4,6 +4,7 @@ import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { Button } from "react-bootstrap";
 import MinimumTabsBadge from "./MinimumTabsBadge";
 import OpenTabRow from "./OpenTabRow";
+import type { TabRule } from "../tabRules";
 import { TabTimes } from "../types";
 import cx from "classnames";
 import { prefersReducedMotion } from "../util";
@@ -21,8 +22,8 @@ interface WindowCardProps {
   tabGroupsById: Map<number, chrome.tabGroups.TabGroup>;
   tabs: chrome.tabs.Tab[];
   tabTimes: TabTimes | undefined;
-  // Whether an open tab's Tab Rule is pausing all tab timers.
-  timersPausedByRule: boolean;
+  // The Tab Rule pausing all tab timers, if an open tab matches one.
+  timerPausingRule: TabRule | null;
   totalUnlockedTabCount: number;
   onToggle: (windowId: number) => void;
   onToggleGroupCollapsed: (groupId: number) => void;
@@ -44,7 +45,7 @@ export default function WindowCard({
   tabGroupsById,
   tabs,
   tabTimes,
-  timersPausedByRule,
+  timerPausingRule,
   totalUnlockedTabCount,
   onToggle,
   onToggleGroupCollapsed,
@@ -129,7 +130,7 @@ export default function WindowCard({
             tab={tab}
             tabGroup={tabGroup}
             tabTime={tabTimes == null || tab.id == null ? undefined : tabTimes[tab.id]}
-            timersPausedByRule={timersPausedByRule}
+            timerPausingRule={timerPausingRule}
             tabsWillAutoClose={tabsWillAutoClose}
             windowId={windowId}
             windowLocked={isLocked}
@@ -163,7 +164,6 @@ export default function WindowCard({
                     <MinimumTabsBadge
                       minTabs={minTabs}
                       minTabsStrategyState={{ minTabsStrategy, isWindowLocked: isLocked }}
-                      timersPausedByRule={timersPausedByRule}
                       unlockedTabCount={unlockedTabCount}
                     />
                   )}

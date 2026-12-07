@@ -27,10 +27,10 @@ export interface TabRule {
 }
 
 export type TabCondition =
-  // The tab in view: the selected tab of the front browser window. See `frontWindow`.
-  | { type: "active" }
   | { type: "appWindow" }
   | { type: "audible" }
+  // The selected tab of the browser window used last. See `frontWindow`.
+  | { type: "current" }
   | { type: "groupId"; op: "none" | "some" }
   | { type: "groupTitle"; op: "includes"; value: string }
   | { type: "pinned" }
@@ -39,7 +39,7 @@ export type TabCondition =
 
 export type RuleOutcome =
   | { action: "lock" }
-  // Locks the tab like "lock" and, while the tab matches, stops every tab's timer.
+  // Keeps the tab open like "lock" and, while the tab matches, stops every tab's timer.
   | { action: "pauseTimers" }
   | { action: "stale"; afterSeconds: number; save: "corral" | "none" };
 
@@ -53,6 +53,7 @@ function isTabCondition(value: unknown): boolean {
   switch (value.type as TabCondition["type"]) {
     case "appWindow":
     case "audible":
+    case "current":
     case "pinned":
       return true;
     case "groupId":
@@ -72,6 +73,7 @@ function isRuleOutcome(value: unknown): boolean {
   if (!isRecord(value)) return false;
   switch (value.action as RuleOutcome["action"]) {
     case "lock":
+    case "pauseTimers":
       return true;
     case "stale":
       return (
@@ -123,13 +125,13 @@ function matchesCondition(condition: TabCondition, tab: chrome.tabs.Tab): boolea
       return (
         condition.op === "includes" && tab.title != null && tab.title.includes(condition.value)
       );
-    case "active":
-      // `tab.active` alone is true for the selected tab of every window.
-      return tab.active === true && tab.windowId === frontWindow.get();
     case "appWindow":
       return appWindows.has(tab.windowId);
     case "audible":
       return tab.audible === true;
+    case "current":
+      // `tab.active` alone is true for the selected tab of every window.
+      return tab.active === true && tab.windowId === frontWindow.get();
     case "groupId": {
       const grouped = "groupId" in tab && tab.groupId > 0;
       return condition.op === "some" ? grouped : !grouped;
@@ -161,38 +163,17 @@ export function getTabOutcome(tab: chrome.tabs.Tab, config: TabRulesConfig): Rul
   return findMatchingRule(tab, config)?.then ?? null;
 }
 
-/**
- * Whether an outcome keeps its tab open for as long as the tab matches: every outcome except going
- * stale.
- */
+// Whether an outcome keeps its tab open for as long as the tab matches.
 export function isLockOutcome(outcome: RuleOutcome | null | undefined): boolean {
   return outcome != null && outcome.action !== "stale";
 }
 
-/**
- * The first tab whose rule pauses all tab timers, or null when timers run. Such a tab stops every
- * tab's timer for as long as it matches its rule, like while it stays the tab in view or keeps
- * playing audio, and the timers pick up where they left off once no tab does.
- */
+// The first tab whose rule pauses all tab timers, or null when timers run.
 export function findTimerPausingTab(
   tabs: chrome.tabs.Tab[],
   config: TabRulesConfig,
 ): chrome.tabs.Tab | null {
   return tabs.find((tab) => getTabOutcome(tab, config)?.action === "pauseTimers") ?? null;
-}
-
-/**
- * Whether a rule that pauses all tab timers would pause them all the time, stopping Tab Wrangler
- * for good. A rule without conditions matches every tab. The front window always has an active
- * tab, so a rule that matches any active tab always matches one.
- */
-export function alwaysPausesTimers(rule: Pick<TabRule, "match" | "then" | "when">): boolean {
-  return (
-    rule.then.action === "pauseTimers" &&
-    (rule.when.length === 0 ||
-      (rule.when.some((condition) => condition.type === "active") &&
-        (rule.match === "some" || rule.when.length === 1)))
-  );
 }
 
 // The final "Else" rule: the last rule, when it matches every tab.

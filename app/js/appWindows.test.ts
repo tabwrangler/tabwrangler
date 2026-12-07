@@ -34,6 +34,14 @@ describe("appWindows", () => {
     expect(appWindows.has(7)).toBe(true);
   });
 
+  test("loads the open app windows once for all callers", async () => {
+    const { appWindows } = loadAppWindows([{ id: 7, type: "app" }]);
+    await Promise.all([appWindows.init(), appWindows.init()]);
+    await appWindows.init();
+    expect(chrome.windows.getAll).toHaveBeenCalledTimes(1);
+    expect(appWindows.has(7)).toBe(true);
+  });
+
   test("adds app windows as they open and removes them as they close", async () => {
     const { appWindows, listeners } = loadAppWindows([]);
     await appWindows.init();

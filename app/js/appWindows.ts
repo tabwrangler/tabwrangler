@@ -9,11 +9,12 @@ const AppWindows = {
   init(): Promise<void> {
     // Firefox opens web apps in normal windows. Firefox for Android has no windows API.
     if (!HAS_APP_WINDOWS || !chrome.windows) return Promise.resolve();
-    initPromise ??= chrome.windows.getAll({ windowTypes: ["app"] }).then((windows) => {
+    initPromise ??= (async () => {
+      const windows = await chrome.windows.getAll({ windowTypes: ["app"] });
       windows.forEach((window) => {
         if (window.id != null) appWindowIds.add(window.id);
       });
-    });
+    })();
     return initPromise;
   },
 

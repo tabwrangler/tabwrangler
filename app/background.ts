@@ -39,6 +39,7 @@ import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActi
 import Menus from "./js/menus";
 import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
+import { isBrowserInBackground } from "./js/browserFocus";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
 
@@ -271,6 +272,10 @@ async function isIdle(): Promise<boolean> {
   return state !== "active";
 }
 
+async function isInBackground(): Promise<boolean> {
+  return settings.get("pauseWhenInBackground") && (await isBrowserInBackground());
+}
+
 let wasWithinActiveHours: boolean | undefined;
 let checkToCloseTimeout: NodeJS.Timeout | undefined;
 function scheduleCheckToClose() {
@@ -295,7 +300,8 @@ async function checkToClose() {
     // Extension is paused, no work needs to be done.
     if (storageSyncPersist.paused) return;
 
-    const idle = await isIdle();
+    // Time with another application in front is left out the same way as time spent idle.
+    const idle = (await isIdle()) || (await isInBackground());
     await setIdle(idle);
     if (idle) return;
 

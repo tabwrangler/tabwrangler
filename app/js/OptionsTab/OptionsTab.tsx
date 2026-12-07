@@ -306,6 +306,24 @@ export default function OptionsTab() {
             </label>
           </div>
           <PauseWhenIdleOption onSaveSetting={saveSetting} />
+          <div className="form-check form-switch mb-1">
+            <input
+              aria-describedby="pauseWhenInBackground-help"
+              className="form-check-input"
+              defaultChecked={settings.get("pauseWhenInBackground")}
+              id="pauseWhenInBackground"
+              name="pauseWhenInBackground"
+              onChange={handleSettingsChange}
+              role="switch"
+              type="checkbox"
+            />
+            <label className="form-check-label" htmlFor="pauseWhenInBackground">
+              {chrome.i18n.getMessage("options_option_pauseWhenInBackground_label")}
+            </label>
+            <div className="form-text" id="pauseWhenInBackground-help">
+              {chrome.i18n.getMessage("options_option_pauseWhenInBackground_help")}
+            </div>
+          </div>
         </form>
         <ActiveHours onSaveSetting={saveSetting} />
         <h5 className="mt-3">{chrome.i18n.getMessage("tabCorral_name")}</h5>

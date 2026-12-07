@@ -107,6 +107,8 @@ module.exports = [
         EXTENSION_URL: JSON.stringify(
           "https://chrome.google.com/webstore/detail/egnjhciaieeiiohknchakcodbpgjnchh/",
         ),
+        // Only Chromium opens installed web apps in "app" windows.
+        HAS_APP_WINDOWS: JSON.stringify(true),
         HAS_FAVICON_API: JSON.stringify(true),
         // See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/menus/ContextType#browser_compatibility
         HAS_MENU_CONTEXT_TYPE_TAB: JSON.stringify(false),
@@ -137,6 +139,7 @@ module.exports = [
         EXTENSION_URL: JSON.stringify(
           "https://addons.mozilla.org/en-US/firefox/addon/tabwrangler/",
         ),
+        HAS_APP_WINDOWS: JSON.stringify(false),
         HAS_FAVICON_API: JSON.stringify(false),
         // See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/menus/ContextType#browser_compatibility
         HAS_MENU_CONTEXT_TYPE_TAB: JSON.stringify(true),

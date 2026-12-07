@@ -361,6 +361,12 @@ function RuleLockedReason({ rule }: { rule: TabRule }) {
 
   const [condition] = rule.when;
   switch (rule.when.length === 1 ? condition.type : null) {
+    case "appWindow":
+      return (
+        <abbr title={chrome.i18n.getMessage("tabLock_lockedReason_appWindow")}>
+          {chrome.i18n.getMessage("tabLock_lockedStatus_autolocked")}
+        </abbr>
+      );
     case "audible":
       return (
         <abbr title={chrome.i18n.getMessage("tabLock_lockedReason_audible")}>

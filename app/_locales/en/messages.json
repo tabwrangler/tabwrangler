@@ -638,6 +638,10 @@
     "description": "Label for a tab that is locked because it's pinned",
     "message": "Pinned"
   },
+  "tabLock_lockedReason_appWindow": {
+    "description": "Tooltip for a tab that is locked by a Tab Rule because it is in an app window, like an installed web app (PWA) that opens in its own window",
+    "message": "Tabs in app windows will not be closed"
+  },
   "tabLock_lockedReason_audible": {
     "description": "Label for a tab that is locked because it's audible",
     "message": "Tabs playing audio will not be closed"

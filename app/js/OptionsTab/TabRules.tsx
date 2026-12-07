@@ -30,6 +30,7 @@ const CONDITION_TYPES: ConditionType[] = [
   "active",
   "groupId",
   "groupTitle",
+  "appWindow",
 ];
 
 // Condition types the user types text for. Each can appear more than once in a rule.
@@ -574,6 +575,7 @@ function conditionLabel(position: number) {
 
 const CONDITION_TYPE_MESSAGES: Record<ConditionType, string> = {
   active: "options_tabRules_condition_active",
+  appWindow: "options_tabRules_condition_appWindow",
   audible: "options_tabRules_condition_audible",
   groupId: "options_tabRules_condition_grouped",
   groupTitle: "options_tabRules_condition_groupTitle",
@@ -634,6 +636,13 @@ function ConditionText({ condition }: { condition: TabCondition }) {
         <span className="text-nowrap">
           <i className="fas fa-eye me-1" />
           {conditionTypeLabel("active")}
+        </span>
+      );
+    case "appWindow":
+      return (
+        <span className="text-nowrap">
+          <i className="fas fa-window-maximize me-1" />
+          {conditionTypeLabel("appWindow")}
         </span>
       );
     case "audible":
@@ -756,7 +765,10 @@ function RuleForm({
                   }}
                   value={condition.type}
                 >
-                  {CONDITION_TYPES.map((type) => (
+                  {CONDITION_TYPES.filter(
+                    // A rule imported from a Chromium build keeps its condition.
+                    (type) => HAS_APP_WINDOWS || type !== "appWindow" || type === condition.type,
+                  ).map((type) => (
                     <option
                       // Conditions without text have nothing to configure, so repeating one in a
                       // rule changes nothing.
@@ -1261,6 +1273,7 @@ function conditionToDraft(condition: TabCondition): ConditionDraft | null {
   )
     return { type: condition.type, value: condition.value };
   if (condition.type === "active") return { type: "active", value: "" };
+  if (condition.type === "appWindow") return { type: "appWindow", value: "" };
   if (condition.type === "audible") return { type: "audible", value: "" };
   if (condition.type === "groupId" && condition.op === "some")
     return { type: "groupId", value: "" };
@@ -1270,6 +1283,7 @@ function conditionToDraft(condition: TabCondition): ConditionDraft | null {
 
 function draftToCondition(draft: ConditionDraft): TabCondition {
   if (draft.type === "active") return { type: "active" };
+  if (draft.type === "appWindow") return { type: "appWindow" };
   if (draft.type === "audible") return { type: "audible" };
   if (draft.type === "groupId") return { type: "groupId", op: "some" };
   if (draft.type === "pinned") return { type: "pinned" };

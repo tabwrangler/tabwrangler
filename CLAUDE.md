@@ -43,6 +43,7 @@ All coordination goes through storage events:
 | `local` | `idleAt`               | Timestamp when timers stopped for an idle browser (`pauseWhenIdle`) or a `pauseTimers` rule; absent when running |
 | `local` | `browserStartedAt`     | Timestamp of last browser start; saved `groupId`s older than it are stale |
 | `local` | `clockCheckedAt`       | `tabTimes` exclude time outside `activeHours` up to this timestamp        |
+| `session` | `startupCompletedAt` | Timestamp startup last finished; absent means a browser launch, not a service worker restart |
 
 `app/js/storage.ts` wraps all storage access. Every mutating function acquires `ASYNC_LOCK`
 (5s max) to prevent race conditions. React Query hooks (`useStorageSyncPersistQuery`,

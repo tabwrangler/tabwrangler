@@ -101,6 +101,14 @@
     "description": "Label for button that resumes (unpauses) the extension",
     "message": "再開"
   },
+  "options_activeHours_allDay": {
+    "description": "Label for checkbox that makes a day active for all 24 hours, disabling its start and end time menus",
+    "message": "一日中"
+  },
+  "options_activeHours_midnight": {
+    "description": "Last option in the menu choosing when active hours end on a given day: the end of that day",
+    "message": "24:00"
+  },
   "options_dedupe_label": {
     "description": "Label for the de-duplicating option",
     "message": "タブ整理内で重複タブを防止する："
@@ -143,29 +151,21 @@
   "options_unsavedChanges": {
     "message": "未保存の変更"
   },
-  "options_importExport_description": {
-    "description": "Description of the import/export feature shown next to import/export buttons",
-    "message": "整理されたタブのすべての情報をエクスポートします。拡張機能を再インストール後に以前の状態を復元するのに便利です。"
-  },
   "options_importExport_export": {
-    "description": "Button label to begin exporting closed tabs",
+    "description": "Button label to begin exporting settings and closed tabs",
     "message": "エクスポート"
   },
   "options_importExport_exporting": {
-    "description": "Label displayed when exporting closed tabs",
+    "description": "Label displayed when exporting settings and closed tabs",
     "message": "エクスポート中…"
   },
   "options_importExport_import": {
-    "description": "Button label to begin importing closed tabs",
+    "description": "Button label to choose a file to import settings and closed tabs from, and to import what was chosen from it",
     "message": "インポート"
   },
   "options_importExport_importing": {
-    "description": "Label displayed when importing closed tabs",
+    "description": "Label displayed when importing settings and closed tabs",
     "message": "インポート中…"
-  },
-  "options_importExport_importWarning": {
-    "description": "Description of the destructiveness of importing; current tabs are overwritten",
-    "message": "警告：インポートすると既存のデータはすべて上書きされます。元に戻すことはできません（バックアップがある場合を除く）。"
   },
   "options_name": {
     "description": "Name of the 'Options' section, where users can configure the extension",
@@ -187,6 +187,10 @@
     "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
     "message": "タブが1秒以上アクティブになった場合のみタイマーをリセット"
   },
+  "options_option_minTabs_label": {
+    "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",
+    "message": "この数を超えたらタイマー切れのタブを自動で閉じる:"
+  },
   "options_option_minTabs_option_givenWindow": {
     "description": "Label for option to count tabs per window",
     "message": "現在のウィンドウ内"
@@ -198,6 +202,10 @@
   "options_option_minTabs_tabs": {
     "description": "Input title for minimum number of tabs",
     "message": "0以上の数字を入力してください"
+  },
+  "options_option_pauseWhenIdle_label": {
+    "description": "Label for checkbox to stop tab timers from counting down while the browser reports it is idle (no keyboard or mouse input for 1 minute, or the screen is locked)",
+    "message": "ブラウザが待機状態の間はタイマーを一時停止"
   },
   "options_option_rememberTabs_label": {
     "description": "Label preceeding input for number of tabs to remember",
@@ -558,6 +566,10 @@
   "corral_sortDomain_descending_short": {
     "description": "Short label (for use in a narrow button) for sorting the tab corral list by domain in descending order",
     "message": "ドメイン（降順）"
+  },
+  "extDescription": {
+    "description": "Brief description of the extension",
+    "message": "しばらく使っていないタブを自動で閉じます。閉じられたタブは簡単に開き直せます。"
   },
   "corral_remove": {
     "description": "Label for button that removes selected tabs",

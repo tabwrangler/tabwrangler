@@ -1,11 +1,18 @@
-import { exportData, importData } from "../actions/importExportActions";
+import {
+  type ParsedImport,
+  applyImport,
+  exportData,
+  readImportFile,
+} from "../actions/importExportActions";
 import settings, { type SettingsSchema } from "../settings";
 import { useRef, useState } from "react";
 import ActiveHours from "./ActiveHours";
 import Button from "react-bootstrap/Button";
 import ButtonGroup from "react-bootstrap/ButtonGroup";
+import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
 import { IDLE_PERMISSIONS } from "../constants";
+import ImportConfirm from "./ImportConfirm";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
 import Toast from "react-bootstrap/Toast";
@@ -17,14 +24,27 @@ import { useDebounceCallback } from "@react-hook/debounce";
 import useIdlePermissionQuery from "../api/useIdlePermissionQuery";
 import { useMutation } from "@tanstack/react-query";
 import useSetting from "../useSetting";
+import { useStorageLocalPersistQuery } from "../storage";
 import { useStorageSyncPersistQuery } from "../storage";
 import { useUndo } from "../UndoContext";
 
 export default function OptionsTab() {
   const { data: syncPersistData } = useStorageSyncPersistQuery();
+  const { data: localPersistData } = useStorageLocalPersistQuery();
   const { reset: resetUndo } = useUndo();
 
   const fileSelectorRef = useRef<HTMLInputElement | null>(null);
+
+  // Bumped after settings are imported to remount the forms: several inputs are uncontrolled and
+  // read their setting only once, when they mount.
+  const [formsKey, setFormsKey] = useState(0);
+  const [showExportConfirm, setShowExportConfirm] = useState(false);
+
+  // An import file that was read and waits for the user to choose what to import from it.
+  const [pendingImport, setPendingImport] = useState<ParsedImport | null>(null);
+  const [pendingImportFileName, setPendingImportFileName] = useState("");
+  const [showImportConfirm, setShowImportConfirm] = useState(false);
+  const [pendingImportError, setPendingImportError] = useState<Error | null>(null);
   const importExportAlertTimeoutRef = useRef<number>(null);
   const theme: string = syncPersistData?.theme ?? "system";
   const [errors, setErrors] = useState<Error[]>([]);
@@ -109,33 +129,70 @@ export default function OptionsTab() {
       });
   }
 
-  function handleExportData(event: React.MouseEvent<HTMLButtonElement>) {
+  function handleExportData({ includeClosedTabs }: { includeClosedTabs: boolean }) {
+    setShowExportConfirm(false);
     importExportDataWithFeedback(
       chrome.i18n.getMessage("options_importExport_exporting") || "",
       exportData,
-      event,
+      { includeClosedTabs },
       (blob) => {
         FileSaver.saveAs(blob, exportFileName(new Date(Date.now())));
       },
     );
   }
 
-  function handleImportData(event: React.FormEvent<HTMLInputElement>) {
+  function chooseImportFile() {
+    fileSelectorRef.current?.click();
+  }
+
+  // Reads the file without importing anything: `ImportConfirm` shows what it holds first.
+  function handleImportFile(event: React.FormEvent<HTMLInputElement>) {
+    const input = event.target as HTMLInputElement;
+    const fileName = input.files?.[0]?.name ?? "";
+    setImportExportErrors([]);
+    readImportFile(event)
+      .then((parsed) => {
+        setPendingImportFileName(fileName);
+        setPendingImport(parsed);
+        setPendingImportError(null);
+        setShowImportConfirm(true);
+      })
+      .catch((err: Error) => {
+        if (showImportConfirm) {
+          setPendingImportFileName(fileName);
+          setPendingImportError(err);
+        } else {
+          setImportExportErrors((currImportExportErrors) => [...currImportExportErrors, err]);
+        }
+      })
+      .finally(() => {
+        // Otherwise choosing the same file again, like after fixing it, does not fire `onChange`.
+        input.value = "";
+      });
+  }
+
+  function handleImport({ replaceClosedTabs }: { replaceClosedTabs: boolean }) {
+    if (pendingImport == null || pendingImportError != null) return;
     importExportDataWithFeedback(
       chrome.i18n.getMessage("options_importExport_importing") || "",
-      importData,
-      event,
+      (parsed: ParsedImport) => applyImport(parsed, { replaceClosedTabs }),
+      pendingImport,
+      () => {
+        setShowImportConfirm(false);
+        setMaxTabs(settings.get("maxTabs"));
+        setFormsKey((key) => key + 1);
 
-      // Reset the undo/redo context after importing because the set of IDs in the context may clash
-      // with the imported ones. For example: user could import IDs already in the context, and then
-      // "undo" / "redo" might add or remove multiple tabs at once.
-      resetUndo,
+        // Reset the undo/redo context after importing closed tabs because the set of IDs in the
+        // context may clash with the imported ones. For example: user could import IDs already in
+        // the context, and then "undo" / "redo" might add or remove multiple tabs at once.
+        if (replaceClosedTabs) resetUndo();
+      },
     );
   }
 
   return (
     <>
-      <div className="tab-pane active">
+      <div className="tab-pane active" key={formsKey}>
         <form>
           <label className="form-label">
             <strong>{chrome.i18n.getMessage("options_option_theme_label")}</strong>
@@ -332,26 +389,23 @@ export default function OptionsTab() {
 
         <h5 className="mt-3">{chrome.i18n.getMessage("options_section_importExport")}</h5>
         <div className="row">
-          <div className="col-9">{chrome.i18n.getMessage("options_importExport_description")}</div>
+          <div className="col-9 form-text">
+            {chrome.i18n.getMessage("options_importExport_description")}
+          </div>
         </div>
         <div className="row my-2">
           <div className="col-9 mb-1">
-            <Button variant="secondary" onClick={handleExportData}>
+            <Button variant="secondary" onClick={() => setShowExportConfirm(true)}>
               <i className="fas fa-file-export me-1" />
               {chrome.i18n.getMessage("options_importExport_export")}
             </Button>{" "}
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (fileSelectorRef.current != null) fileSelectorRef.current.click();
-              }}
-            >
+            <Button variant="secondary" onClick={chooseImportFile}>
               <i className="fas fa-file-import me-1" />
               {chrome.i18n.getMessage("options_importExport_import")}
             </Button>
             <input
               accept=".json"
-              onChange={handleImportData}
+              onChange={handleImportFile}
               ref={(input) => {
                 fileSelectorRef.current = input;
               }}
@@ -360,13 +414,28 @@ export default function OptionsTab() {
             />
           </div>
         </div>
-        <div className="row">
-          <div className="col-9">
-            <div className="alert alert-warning">
-              {chrome.i18n.getMessage("options_importExport_importWarning")}
-            </div>
-          </div>
-        </div>
+        <ExportConfirm
+          closedTabCount={localPersistData?.savedTabs?.length ?? 0}
+          onCancel={() => setShowExportConfirm(false)}
+          onExport={handleExportData}
+          show={showExportConfirm}
+        />
+        {pendingImport != null && (
+          <ImportConfirm
+            closedTabCount={localPersistData?.savedTabs?.length ?? 0}
+            error={pendingImportError}
+            fileName={pendingImportFileName}
+            onCancel={() => setShowImportConfirm(false)}
+            onChooseFile={chooseImportFile}
+            onExited={() => {
+              setPendingImport(null);
+              setPendingImportError(null);
+            }}
+            onImport={handleImport}
+            parsed={pendingImport}
+            show={showImportConfirm}
+          />
+        )}
       </div>
 
       <ToastPortal>

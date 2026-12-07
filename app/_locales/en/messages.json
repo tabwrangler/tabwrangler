@@ -443,8 +443,8 @@
     "message": "Pause tab timers while the computer is idle or locked"
   },
   "options_option_pauseWhenInBackground_help": {
-    "description": "Explains the checkbox that stops tab timers while another application is in front of the browser",
-    "message": "Time spent working in other applications does not count against your tabs. Timers pick up where they left off when you come back to the browser."
+    "description": "Explains the checkbox that stops tab timers while another application, or a web app installed from the browser and running in its own window, is in front of the browser's windows",
+    "message": "Time spent in other applications, including web apps installed from the browser, does not count against your tabs. Timers pick up where they left off when you come back to a browser window."
   },
   "options_option_pauseWhenInBackground_label": {
     "description": "Label for checkbox to stop tab timers from counting down while the browser is open but another application is in front of it",

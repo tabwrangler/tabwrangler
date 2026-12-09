@@ -1,23 +1,25 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
 type WindowListener = (window: chrome.windows.Window) => void;
 type RemovedListener = (windowId: number) => void;
 
-function loadAppWindows(openWindows: Partial<chrome.windows.Window>[]) {
+async function loadAppWindows(openWindows: Partial<chrome.windows.Window>[]) {
   const listeners: { created?: WindowListener; removed?: RemovedListener } = {};
   Object.assign(chrome, {
     windows: {
-      getAll: jest.fn(() => Promise.resolve(openWindows)),
+      getAll: vi.fn(() => Promise.resolve(openWindows)),
       onCreated: {
-        addListener: jest.fn((listener: WindowListener) => (listeners.created = listener)),
+        addListener: vi.fn((listener: WindowListener) => (listeners.created = listener)),
       },
       onRemoved: {
-        addListener: jest.fn((listener: RemovedListener) => (listeners.removed = listener)),
+        addListener: vi.fn((listener: RemovedListener) => (listeners.removed = listener)),
       },
     },
   });
-  let appWindows!: typeof import("./appWindows").default;
-  jest.isolateModules(() => {
-    appWindows = jest.requireActual("./appWindows").default;
-  });
+  vi.resetModules();
+  const appWindows: typeof import("./appWindows").default = (
+    await vi.importActual<typeof import("./appWindows")>("./appWindows")
+  ).default;
   return { appWindows, listeners };
 }
 
@@ -28,14 +30,14 @@ afterEach(() => {
 
 describe("appWindows", () => {
   test("loads the open app windows", async () => {
-    const { appWindows } = loadAppWindows([{ id: 7, type: "app" }]);
+    const { appWindows } = await loadAppWindows([{ id: 7, type: "app" }]);
     await appWindows.init();
     expect(chrome.windows.getAll).toHaveBeenCalledWith({ windowTypes: ["app"] });
     expect(appWindows.has(7)).toBe(true);
   });
 
   test("loads the open app windows once for all callers", async () => {
-    const { appWindows } = loadAppWindows([{ id: 7, type: "app" }]);
+    const { appWindows } = await loadAppWindows([{ id: 7, type: "app" }]);
     await Promise.all([appWindows.init(), appWindows.init()]);
     await appWindows.init();
     expect(chrome.windows.getAll).toHaveBeenCalledTimes(1);
@@ -43,7 +45,7 @@ describe("appWindows", () => {
   });
 
   test("adds app windows as they open and removes them as they close", async () => {
-    const { appWindows, listeners } = loadAppWindows([]);
+    const { appWindows, listeners } = await loadAppWindows([]);
     await appWindows.init();
     const filter = { windowTypes: ["app"] };
     expect(chrome.windows.onCreated.addListener).toHaveBeenCalledWith(expect.any(Function), filter);
@@ -56,7 +58,7 @@ describe("appWindows", () => {
 
   test("does nothing in builds without app windows", async () => {
     Object.assign(globalThis, { HAS_APP_WINDOWS: false });
-    const { appWindows } = loadAppWindows([{ id: 7, type: "app" }]);
+    const { appWindows } = await loadAppWindows([{ id: 7, type: "app" }]);
     await appWindows.init();
     expect(chrome.windows.getAll).not.toHaveBeenCalled();
     expect(chrome.windows.onCreated.addListener).not.toHaveBeenCalled();

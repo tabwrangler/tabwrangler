@@ -1,9 +1,10 @@
+import { describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import TabWrangleOption from "../OptionsTab/TabWrangleOption";
 
 describe("TabWrangleOption", () => {
   test("renders options with withDupes selected", () => {
-    const mockCallback = jest.fn();
+    const mockCallback = vi.fn();
     const { container } = render(
       <TabWrangleOption onChange={mockCallback} selectedOption="withDupes" />,
     );
@@ -12,7 +13,7 @@ describe("TabWrangleOption", () => {
   });
 
   test("renders options with exactURLMatch selected", () => {
-    const mockCallback = jest.fn();
+    const mockCallback = vi.fn();
     const { container } = render(
       <TabWrangleOption onChange={mockCallback} selectedOption="exactURLMatch" />,
     );
@@ -21,7 +22,7 @@ describe("TabWrangleOption", () => {
   });
 
   test("renders options with hostnameAndTitleMatch selected", () => {
-    const mockCallback = jest.fn();
+    const mockCallback = vi.fn();
     const { container } = render(
       <TabWrangleOption onChange={mockCallback} selectedOption="hostnameAndTitleMatch" />,
     );
@@ -30,7 +31,7 @@ describe("TabWrangleOption", () => {
   });
 
   test("calls onChange handler callback when clicked", () => {
-    const mockCallback = jest.fn();
+    const mockCallback = vi.fn();
     render(<TabWrangleOption onChange={mockCallback} selectedOption="hostnameAndTitleMatch" />);
 
     const radioInputs = screen.getAllByRole("radio");

@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`TabWrangleOption renders options with exactURLMatch selected 1`] = `
+exports[`TabWrangleOption > renders options with exactURLMatch selected 1`] = `
 <div>
   <label
     class="form-label"
@@ -99,7 +99,7 @@ exports[`TabWrangleOption renders options with exactURLMatch selected 1`] = `
 </div>
 `;
 
-exports[`TabWrangleOption renders options with hostnameAndTitleMatch selected 1`] = `
+exports[`TabWrangleOption > renders options with hostnameAndTitleMatch selected 1`] = `
 <div>
   <label
     class="form-label"
@@ -198,7 +198,7 @@ exports[`TabWrangleOption renders options with hostnameAndTitleMatch selected 1`
 </div>
 `;
 
-exports[`TabWrangleOption renders options with withDupes selected 1`] = `
+exports[`TabWrangleOption > renders options with withDupes selected 1`] = `
 <div>
   <label
     class="form-label"

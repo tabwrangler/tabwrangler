@@ -10,10 +10,11 @@ import {
   shouldSaveToCorral,
   withElseRule,
 } from "./tabRules";
+import { describe, expect, test, vi } from "vitest";
 import tabGroupTitles from "./tabGroupTitles";
 
 // Window 7 is an app window.
-jest.mock("./appWindows", () => ({
+vi.mock("./appWindows", () => ({
   __esModule: true,
   default: { has: (windowId: number) => windowId === 7 },
 }));

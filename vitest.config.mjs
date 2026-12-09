@@ -1,28 +1,21 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: [
-      { find: /^.*\.(s?css)$/, replacement: "identity-obj-proxy" },
-      { find: "lodash-es", replacement: "lodash" },
-    ],
+    alias: [{ find: /^.*\.(s?css)$/, replacement: "identity-obj-proxy" }],
   },
   test: {
+    clearMocks: true,
     environment: "jsdom",
-    globals: true,
     environmentOptions: {
       jsdom: {
         url: "http://localhost/",
       },
     },
-    clearMocks: true,
-    include: ["**/*.{test,spec}.?(c|m)[jt]s?(x)", "**/__tests__/**/*.[jt]s?(x)"],
-    setupFiles: [
-      "vitest.jest-globals.mjs",
-      "vitest.testing-library-timers.mjs",
-      "vitest.jest-fn-global.mjs",
-      "jest-webextension-mock",
-    ],
+    exclude: [...configDefaults.exclude, ".claude/**"],
+    globals: true,
     globalSetup: ["vitest.global-setup.mjs"],
+    include: ["**/*.{test,spec}.?(c|m)[jt]s?(x)", "**/__tests__/**/*.[jt]s?(x)"],
+    setupFiles: ["vitest.jest-globals.mjs", "jest-webextension-mock"],
   },
 });

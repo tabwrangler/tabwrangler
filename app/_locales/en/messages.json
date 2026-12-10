@@ -419,7 +419,7 @@
     "message": "Reset a tab's timer only after it is active for 1 second"
   },
   "options_option_lastTabBehavior_label": {
-    "description": "Label for the switch: when on, Tab Wrangler does not close the last tab of a window (which closes the window too), but shows the browser's New Tab page in it",
+    "description": "Label for the switch: when on and Tab Wrangler closes the last tab of a window, it first opens the browser's New Tab page in that window, so the window stays open",
     "message": "Keep windows open: turn the last tab into a New Tab page"
   },
   "options_option_minTabs_label": {

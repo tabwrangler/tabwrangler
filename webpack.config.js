@@ -110,7 +110,6 @@ module.exports = [
         HAS_FAVICON_API: JSON.stringify(true),
         // See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/menus/ContextType#browser_compatibility
         HAS_MENU_CONTEXT_TYPE_TAB: JSON.stringify(false),
-        NEW_TAB_URL: JSON.stringify("chrome://newtab/"),
       }),
     ]),
   }),
@@ -141,7 +140,6 @@ module.exports = [
         HAS_FAVICON_API: JSON.stringify(false),
         // See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/menus/ContextType#browser_compatibility
         HAS_MENU_CONTEXT_TYPE_TAB: JSON.stringify(true),
-        NEW_TAB_URL: JSON.stringify("about:newtab"),
       }),
     ]),
   }),

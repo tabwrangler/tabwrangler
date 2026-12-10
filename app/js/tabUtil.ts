@@ -6,16 +6,20 @@ import {
   getStaleAfterMs,
   shouldSaveToCorral,
 } from "./tabRules";
+import { countBy, sortBy } from "lodash-es";
 import {
   incrementTotalTabsRemoved,
   removeTabTime,
   setTabTime,
   setTabTimes,
 } from "./actions/localStorageActions";
-import settings, { SettingsSchema, SettingsSchemaWrangleOption } from "./settings";
+import settings, {
+  type LastTabBehaviorOption,
+  SettingsSchema,
+  SettingsSchemaWrangleOption,
+} from "./settings";
 import { ACTIVE_TAB_TIMER_FREEZE_WINDOW_MS } from "./constants";
 import { TabTimes } from "./types";
-import { sortBy } from "lodash-es";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
 
@@ -94,7 +98,9 @@ export function wrangleTabs(
   // rewritten to get store values before/after async ops.
   if (tabIdsToRemove.length > 0) {
     if (settings.get("lastTabBehavior") === "newTab")
-      void removeTabsKeepingLastTab(tabs, tabIdsToRemove);
+      removeTabsKeepingWindowsQueue = removeTabsKeepingWindowsQueue.then(() =>
+        removeTabsKeepingWindows(tabs),
+      );
     else removeTabs(tabIdsToRemove);
   }
 
@@ -117,29 +123,35 @@ function removeTabs(tabIds: number[]) {
   tabIds.forEach((tabId) => void chrome.tabs.remove(tabId));
 }
 
+// Each batch starts when the batch before it is done, so its query does not see the tabs that the
+// batch before it closes.
+// shortcut: the queue is per script context; a popup and the background can still race, serialize
+// in the background if that shows up.
+let removeTabsKeepingWindowsQueue: Promise<void> = Promise.resolve();
+
 /**
- * Removes the tabs. In each window that would lose all of its tabs, keeps one tab instead: the tab
- * goes to the New Tab page, and its timer starts again. When that fails, the tab is removed too.
+ * Removes the tabs. Before that, opens the New Tab page in each normal window that would lose all
+ * of its tabs, so the window stays open.
  */
-async function removeTabsKeepingLastTab(tabs: chrome.tabs.Tab[], tabIds: number[]) {
-  const tabIdsToRemove = new Set(tabIds);
+async function removeTabsKeepingWindows(tabs: chrome.tabs.Tab[]): Promise<void> {
+  const tabIds = new Set(tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id])));
   const windowIds = new Set(tabs.map((tab) => tab.windowId));
   await Promise.all(
     Array.from(windowIds, async (windowId) => {
       try {
-        const windowTabs = await chrome.tabs.query({ windowId });
-        if (!windowTabs.every((tab) => tab.id != null && tabIdsToRemove.has(tab.id))) return;
-        const lastTab = windowTabs.find((tab) => tab.active) ?? windowTabs[0];
-        if (lastTab?.id == null) return;
-        await chrome.tabs.update(lastTab.id, { url: NEW_TAB_URL });
-        tabIdsToRemove.delete(lastTab.id);
-        await updateLastAccessed(lastTab.id);
+        const windowTabs = await chrome.tabs.query({ windowId, windowType: "normal" });
+        if (
+          windowTabs.length > 0 &&
+          windowTabs.every((tab) => tab.id != null && tabIds.has(tab.id))
+        )
+          await chrome.tabs.create({ windowId });
       } catch (error) {
-        console.error("[removeTabsKeepingLastTab]", error);
+        console.error("[removeTabsKeepingWindows]", error);
       }
     }),
   );
-  removeTabs(Array.from(tabIdsToRemove));
+  // One call per tab, as in `removeTabs`.
+  await Promise.allSettled(Array.from(tabIds, (tabId) => chrome.tabs.remove(tabId)));
 }
 
 // Returns the tabs saved to the corral.
@@ -289,13 +301,30 @@ export function shouldFreezeActiveTabTimer(timeRemainingSeconds: number): boolea
 
 type LockSettings = Pick<SettingsSchema, "lockedIds" | "lockedWindowIds" | "tabRules">;
 
-export type WrangleNowSettings = LockSettings & Pick<SettingsSchema, "minTabs" | "minTabsStrategy">;
+export type WrangleNowSettings = LockSettings &
+  Pick<SettingsSchema, "lastTabBehavior" | "minTabs" | "minTabsStrategy">;
 
+const NEW_TAB_URLS = ["about:newtab", "chrome://newtab/", "edge://newtab/"];
+
+/**
+ * Returns the tabs that are not locked. With `lastTabBehavior` "newTab", also leaves out the New Tab
+ * page when it is the only tab of its window: closing it would only open a new New Tab page.
+ */
 function filterUnlockedTabs(
   tabs: chrome.tabs.Tab[],
   lockSettings: LockSettings,
+  lastTabBehavior: LastTabBehaviorOption,
 ): chrome.tabs.Tab[] {
-  return tabs.filter((tab) => !isTabLocked(tab, lockSettings));
+  const tabCounts = countBy(tabs, (tab) => tab.windowId);
+  return tabs.filter(
+    (tab) =>
+      !isTabLocked(tab, lockSettings) &&
+      !(
+        lastTabBehavior === "newTab" &&
+        tabCounts[tab.windowId] === 1 &&
+        NEW_TAB_URLS.includes(tab.url ?? "")
+      ),
+  );
 }
 
 export function findTabsToCloseCandidates(
@@ -304,11 +333,15 @@ export function findTabsToCloseCandidates(
 ): chrome.tabs.Tab[] {
   const now = Date.now();
   const minTabs = settings.get("minTabs");
-  const unlockedTabs = filterUnlockedTabs(tabs, {
-    lockedIds: settings.get("lockedIds"),
-    lockedWindowIds: settings.get("lockedWindowIds"),
-    tabRules: settings.get("tabRules"),
-  });
+  const unlockedTabs = filterUnlockedTabs(
+    tabs,
+    {
+      lockedIds: settings.get("lockedIds"),
+      lockedWindowIds: settings.get("lockedWindowIds"),
+      tabRules: settings.get("tabRules"),
+    },
+    settings.get("lastTabBehavior"),
+  );
 
   if (unlockedTabs.length - minTabs <= 0) return [];
 
@@ -333,7 +366,7 @@ export function findTabsToWrangleNow(
   tabTimes: TabTimes,
   tabs: chrome.tabs.Tab[],
   protectedTabId: number | undefined,
-  { minTabs, minTabsStrategy, ...lockSettings }: WrangleNowSettings,
+  { lastTabBehavior, minTabs, minTabsStrategy, ...lockSettings }: WrangleNowSettings,
 ): chrome.tabs.Tab[] {
   const now = Date.now();
 
@@ -343,7 +376,7 @@ export function findTabsToWrangleNow(
   }
 
   function findInGroup(groupTabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] {
-    const unlockedTabs = filterUnlockedTabs(groupTabs, lockSettings);
+    const unlockedTabs = filterUnlockedTabs(groupTabs, lockSettings, lastTabBehavior);
     const excess = unlockedTabs.length - minTabs;
     if (excess <= 0) return [];
     return sortBy(

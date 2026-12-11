@@ -142,6 +142,7 @@ describe("exportData", () => {
         minTabs: 12,
         minTabsStrategy: "givenWindow",
         pauseWhenIdle: false,
+        pauseWhenInBackground: false,
         purgeClosedTabs: false,
         showBadgeCount: false,
         tabRules: TAB_RULES,

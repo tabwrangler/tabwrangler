@@ -38,6 +38,7 @@ export interface SettingsSchema {
   minTabsStrategy: MinTabsStrategyOption;
   minutesInactive: number;
   pauseWhenIdle: boolean;
+  pauseWhenInBackground: boolean;
   purgeClosedTabs: boolean;
   secondsInactive: number;
   showBadgeCount: boolean;
@@ -91,8 +92,12 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Superseded by `tabRules`; read only to migrate.
   minutesInactive: 60,
 
-  // Stop tab timers from counting down while the browser is idle. Requires the "idle" permission.
+  // Stop tab timers from counting down while the computer is idle or locked. Requires the "idle"
+  // permission.
   pauseWhenIdle: false,
+
+  // Stop tab timers from counting down while another application is in front of the browser.
+  pauseWhenInBackground: false,
 
   // Save closed tabs in between browser sessions.
   purgeClosedTabs: false,
@@ -201,6 +206,7 @@ const PORTABLE_SETTING_CHECKS: {
   minTabsStrategy: (value) => MIN_TABS_STRATEGIES.includes(value),
   minutesInactive: null,
   pauseWhenIdle: isBoolean,
+  pauseWhenInBackground: isBoolean,
   purgeClosedTabs: isBoolean,
   secondsInactive: null,
   showBadgeCount: isBoolean,

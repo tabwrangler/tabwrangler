@@ -40,6 +40,7 @@ import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
+import { isBrowserInBackground } from "./js/browserFocus";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
 
@@ -272,15 +273,37 @@ async function isIdle(): Promise<boolean> {
   return state !== "active";
 }
 
+async function isInBackground(): Promise<boolean> {
+  return settings.get("pauseWhenInBackground") && (await isBrowserInBackground());
+}
+
 let wasWithinActiveHours: boolean | undefined;
 let checkToCloseTimeout: NodeJS.Timeout | undefined;
-function scheduleCheckToClose() {
+function scheduleCheckToClose(delayMs = CHECK_TO_CLOSE_INTERVAL_MS) {
   if (checkToCloseTimeout != null) clearTimeout(checkToCloseTimeout);
-  checkToCloseTimeout = setTimeout(checkToClose, CHECK_TO_CLOSE_INTERVAL_MS);
+  checkToCloseTimeout = setTimeout(checkToClose, delayMs);
+}
+
+// Checks without waiting out the interval. Never alongside a running check: both would exclude the
+// same idle time.
+let checkToCloseRunning = false;
+let checkToCloseAgain = false;
+function checkToCloseNow() {
+  if (checkToCloseRunning) checkToCloseAgain = true;
+  else scheduleCheckToClose(0);
+}
+
+// Timers stop and resume as the browser goes to the background and comes back, not up to an
+// interval later.
+if (chrome.windows) {
+  chrome.windows.onFocusChanged.addListener(() => {
+    if (startupComplete && settings.get("pauseWhenInBackground")) checkToCloseNow();
+  });
 }
 
 async function checkToClose() {
   const startTime = Date.now();
+  checkToCloseRunning = true;
   try {
     const storageSyncPersist = await getStorageSyncPersist();
 
@@ -296,7 +319,8 @@ async function checkToClose() {
     // Extension is paused, no work needs to be done.
     if (storageSyncPersist.paused) return;
 
-    const idle = await isIdle();
+    // Time with another application in front is left out the same way as time spent idle.
+    const idle = (await isIdle()) || (await isInBackground());
     await setIdle(idle);
     if (idle) return;
 
@@ -402,7 +426,9 @@ async function checkToClose() {
     // Record the last time the browser was seen running so startup can correctly compute the
     // offline gap to apply to migrated tab timestamps.
     chrome.storage.local.set({ lastSeenAt: Date.now() });
-    scheduleCheckToClose();
+    checkToCloseRunning = false;
+    scheduleCheckToClose(checkToCloseAgain ? 0 : undefined);
+    checkToCloseAgain = false;
   }
 }
 

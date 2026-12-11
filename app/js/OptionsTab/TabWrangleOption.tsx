@@ -5,7 +5,7 @@ interface Props {
 
 export default function TabWrangleOption(props: Props) {
   // Declare this dynamically so it is available inside tests. It's not simple to modify globals,
-  // like `chrome`, using Jest. Is there a better way to do this? Probably.
+  // like `chrome`, using Vitest. Is there a better way to do this? Probably.
   const OPTIONS = [
     { name: "withDupes", text: chrome.i18n.getMessage("options_dedupe_option_withDupes") },
     {

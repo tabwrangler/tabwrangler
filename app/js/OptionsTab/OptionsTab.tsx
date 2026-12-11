@@ -11,8 +11,8 @@ import Button from "react-bootstrap/Button";
 import ButtonGroup from "react-bootstrap/ButtonGroup";
 import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
-import { IDLE_PERMISSIONS } from "../constants";
 import ImportConfirm from "./ImportConfirm";
+import PauseWhenOption from "./PauseWhenOption";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
 import Toast from "react-bootstrap/Toast";
@@ -21,7 +21,6 @@ import cx from "classnames";
 import { exportFileName } from "../actions/importExportActions";
 import { mutateStorageSyncPersist } from "../storage";
 import { useDebounceCallback } from "@react-hook/debounce";
-import useIdlePermissionQuery from "../api/useIdlePermissionQuery";
 import { useMutation } from "@tanstack/react-query";
 import useSetting from "../useSetting";
 import { useStorageLocalPersistQuery } from "../storage";
@@ -305,25 +304,7 @@ export default function OptionsTab() {
               {chrome.i18n.getMessage("options_option_debounceOnActivated_label")}
             </label>
           </div>
-          <PauseWhenIdleOption onSaveSetting={saveSetting} />
-          <div className="form-check form-switch mb-1">
-            <input
-              aria-describedby="pauseWhenInBackground-help"
-              className="form-check-input"
-              defaultChecked={settings.get("pauseWhenInBackground")}
-              id="pauseWhenInBackground"
-              name="pauseWhenInBackground"
-              onChange={handleSettingsChange}
-              role="switch"
-              type="checkbox"
-            />
-            <label className="form-check-label" htmlFor="pauseWhenInBackground">
-              {chrome.i18n.getMessage("options_option_pauseWhenInBackground_label")}
-            </label>
-            <div className="form-text" id="pauseWhenInBackground-help">
-              {chrome.i18n.getMessage("options_option_pauseWhenInBackground_help")}
-            </div>
-          </div>
+          <PauseWhenOption onSaveSetting={saveSetting} />
         </form>
         <ActiveHours onSaveSetting={saveSetting} />
         <h5 className="mt-3">{chrome.i18n.getMessage("tabCorral_name")}</h5>
@@ -506,43 +487,5 @@ export default function OptionsTab() {
         </Toast>
       </ToastPortal>
     </>
-  );
-}
-
-function PauseWhenIdleOption({
-  onSaveSetting,
-}: {
-  onSaveSetting: <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
-}) {
-  const pauseWhenIdle = useSetting("pauseWhenIdle");
-  const { data: hasIdlePermission } = useIdlePermissionQuery();
-
-  async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
-    if (event.target.checked) {
-      // Must be requested synchronously in the event handler. Firefox rejects permission requests
-      // made outside of a user gesture.
-      const granted = await chrome.permissions.request(IDLE_PERMISSIONS);
-      if (granted) onSaveSetting("pauseWhenIdle", true);
-    } else {
-      onSaveSetting("pauseWhenIdle", false);
-      await chrome.permissions.remove(IDLE_PERMISSIONS);
-    }
-  }
-
-  return (
-    <div className="form-check form-switch mb-1">
-      <input
-        checked={pauseWhenIdle && hasIdlePermission === true}
-        className="form-check-input"
-        id="pauseWhenIdle"
-        name="pauseWhenIdle"
-        onChange={handleChange}
-        role="switch"
-        type="checkbox"
-      />
-      <label className="form-check-label" htmlFor="pauseWhenIdle">
-        {chrome.i18n.getMessage("options_option_pauseWhenIdle_label")}
-      </label>
-    </div>
   );
 }

@@ -1,9 +1,10 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { isBrowserInBackground } from "./browserFocus";
 
 function mockWindows(windows: Array<Partial<chrome.windows.Window>>) {
   // jest-webextension-mock has no windows.
   chrome.windows = {
-    getAll: jest.fn(() => Promise.resolve(windows)),
+    getAll: vi.fn(() => Promise.resolve(windows)),
   } as unknown as typeof chrome.windows;
 }
 

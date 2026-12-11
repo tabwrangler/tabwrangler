@@ -438,17 +438,29 @@
     "description": "Input title for minimum number of tabs",
     "message": "Must be a number greater than or equal to 0"
   },
-  "options_option_pauseWhenIdle_label": {
-    "description": "Label for checkbox to stop tab timers from counting down while the computer is idle (no keyboard or mouse input in any application for 1 minute, or the screen is locked)",
-    "message": "Pause tab timers while the computer is idle or locked"
+  "options_option_pauseWhen_browserIdle": {
+    "description": "Choice for when tab timers stop counting down by themselves: while the computer is idle, and also while the browser is open but not in use because another application is in front of it",
+    "message": "When browser is idle"
   },
-  "options_option_pauseWhenInBackground_help": {
-    "description": "Explains the checkbox that stops tab timers while another application, or a web app installed from the browser and running in its own window, is in front of the browser's windows",
-    "message": "Time spent in other applications, including web apps installed from the browser, does not count against your tabs. Timers pick up where they left off when you come back to a browser window."
+  "options_option_pauseWhen_browserIdle_help": {
+    "description": "Explains the 'When browser is idle' choice. 'Also' refers to the 'When computer is idle' choice, which this one includes",
+    "message": "Timers also stop while no browser window with tabs is in front, like while you use another application or a web app installed from the browser. They pick up where they left off."
   },
-  "options_option_pauseWhenInBackground_label": {
-    "description": "Label for checkbox to stop tab timers from counting down while the browser is open but another application is in front of it",
-    "message": "Pause tab timers while the browser is in the background"
+  "options_option_pauseWhen_computerIdle": {
+    "description": "Choice for when tab timers stop counting down by themselves: while the computer is idle (no keyboard or mouse input in any application for 1 minute, or the screen is locked)",
+    "message": "When computer is idle"
+  },
+  "options_option_pauseWhen_computerIdle_help": {
+    "description": "Explains the 'When computer is idle' choice",
+    "message": "Timers stop after 1 minute without keyboard or mouse input, and while the screen is locked."
+  },
+  "options_option_pauseWhen_label": {
+    "description": "Label preceding a button group for choosing when tab timers stop counting down by themselves. The choices are 'Off', 'When computer is idle' and 'When browser is idle'",
+    "message": "Pause tab timers"
+  },
+  "options_option_pauseWhen_off": {
+    "description": "Choice for when tab timers stop counting down by themselves: never",
+    "message": "Off"
   },
   "options_option_rememberTabs_label": {
     "description": "Label preceeding input for number of tabs to remember",
@@ -645,6 +657,10 @@
   "tabLock_lockedReason_pinned": {
     "description": "Label for a tab that is locked because it's pinned",
     "message": "Pinned"
+  },
+  "tabLock_lockedReason_appWindow": {
+    "description": "Tooltip for a tab that is locked by a Tab Rule because it is in an app window, like an installed web app (PWA) that opens in its own window",
+    "message": "Tabs in app windows will not be closed"
   },
   "tabLock_lockedReason_audible": {
     "description": "Label for a tab that is locked because it's audible",
@@ -1019,6 +1035,10 @@
   "options_tabRules_condition": {
     "description": "Accessible label for the menu choosing what a tab rule checks, like whether the URL includes some text",
     "message": "Condition"
+  },
+  "options_tabRules_condition_appWindow": {
+    "description": "Tab rule condition matching tabs in an app window, like an installed web app (PWA) that opens in its own window. The tab is the implied subject, as in \"If in an app window, then lock tab\"",
+    "message": "In an app window"
   },
   "options_tabRules_condition_audible": {
     "description": "Tab rule condition matching tabs that are currently playing audio. The tab is the implied subject, as in \"If playing audio, then lock tab\"",

@@ -37,6 +37,7 @@ import {
 } from "./js/commands";
 import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
+import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
 import { isBrowserInBackground } from "./js/browserFocus";
@@ -121,7 +122,7 @@ chrome.runtime.onStartup.addListener(async () => {
 let onActivatedGeneration = 0;
 chrome.tabs.onActivated.addListener(async function onActivated(tabInfo) {
   const generation = ++onActivatedGeneration;
-  await Promise.all([settings.init(), tabGroupTitles.init()]);
+  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
 
   // *Always* update last accessed because onActivated always matters for each tab
   if (settings.get("debounceOnActivated")) debouncedUpdateLastAccessed(tabInfo.tabId);
@@ -189,7 +190,7 @@ chrome.windows.onRemoved.addListener((windowId: number) => {
 
 chrome.commands.onCommand.addListener(async (command) => {
   // A command can be what starts the service worker, before startup has loaded settings.
-  await Promise.all([settings.init(), tabGroupTitles.init()]);
+  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
   switch (command) {
     case "lock-unlock-active-tab":
       await lockUnlockActiveTab();
@@ -218,7 +219,7 @@ chrome.commands.onCommand.addListener(async (command) => {
 // Before Tab Rules are first saved, the rules in effect are derived from the legacy settings. So a
 // migration that saves them changes no timeouts.
 async function onTabRulesChanged({ newValue, oldValue }: chrome.storage.StorageChange) {
-  await settings.init();
+  await Promise.all([appWindows.init(), settings.init()]);
   await resetTabTimesPastTimeout(
     oldValue ?? settings.getLegacyTabRules(),
     newValue ?? settings.getLegacyTabRules(),
@@ -278,13 +279,31 @@ async function isInBackground(): Promise<boolean> {
 
 let wasWithinActiveHours: boolean | undefined;
 let checkToCloseTimeout: NodeJS.Timeout | undefined;
-function scheduleCheckToClose() {
+function scheduleCheckToClose(delayMs = CHECK_TO_CLOSE_INTERVAL_MS) {
   if (checkToCloseTimeout != null) clearTimeout(checkToCloseTimeout);
-  checkToCloseTimeout = setTimeout(checkToClose, CHECK_TO_CLOSE_INTERVAL_MS);
+  checkToCloseTimeout = setTimeout(checkToClose, delayMs);
+}
+
+// Checks without waiting out the interval. Never alongside a running check: both would exclude the
+// same idle time.
+let checkToCloseRunning = false;
+let checkToCloseAgain = false;
+function checkToCloseNow() {
+  if (checkToCloseRunning) checkToCloseAgain = true;
+  else scheduleCheckToClose(0);
+}
+
+// Timers stop and resume as the browser goes to the background and comes back, not up to an
+// interval later.
+if (chrome.windows) {
+  chrome.windows.onFocusChanged.addListener(() => {
+    if (startupComplete && settings.get("pauseWhenInBackground")) checkToCloseNow();
+  });
 }
 
 async function checkToClose() {
   const startTime = Date.now();
+  checkToCloseRunning = true;
   try {
     const storageSyncPersist = await getStorageSyncPersist();
 
@@ -407,7 +426,9 @@ async function checkToClose() {
     // Record the last time the browser was seen running so startup can correctly compute the
     // offline gap to apply to migrated tab timestamps.
     chrome.storage.local.set({ lastSeenAt: Date.now() });
-    scheduleCheckToClose();
+    checkToCloseRunning = false;
+    scheduleCheckToClose(checkToCloseAgain ? 0 : undefined);
+    checkToCloseAgain = false;
   }
 }
 
@@ -550,6 +571,7 @@ async function startup() {
     isBrowserLaunch ? tabsRestoredPromise : null,
     settings.init(),
     tabGroupTitles.init(),
+    appWindows.init(),
   ]);
 
   await Promise.all([updateIcon(), updateClosedCount()]);

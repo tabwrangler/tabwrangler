@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { shiftTabTimes, unwrangleTabs } from "./localStorageActions";
 import settings from "../settings";
 
@@ -10,8 +11,8 @@ describe("shiftTabTimes", () => {
   const unpausedAtMs = 46_000; // paused for 45 seconds
 
   test("shifts a tabTime that predates the pause forward by the pause duration", async () => {
-    settings.stayOpen = jest.fn(() => 3_600_000); // large stayOpen so clamping never kicks in
-    jest.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
+    settings.stayOpen = vi.fn(() => 3_600_000); // large stayOpen so clamping never kicks in
+    vi.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
 
     await chrome.storage.local.set({ tabTimes: { "1": 500 } }); // tabTime predates the pause
 
@@ -22,8 +23,8 @@ describe("shiftTabTimes", () => {
   });
 
   test("gives a tabTime that postdates the pause a full timer", async () => {
-    settings.stayOpen = jest.fn(() => 3_600_000);
-    jest.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
+    settings.stayOpen = vi.fn(() => 3_600_000);
+    vi.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
 
     // Tab was activated while paused (`onActivated` updates tabTimes even when paused). No time
     // counts down while paused, so it resumes with none of its timer elapsed.
@@ -36,8 +37,8 @@ describe("shiftTabTimes", () => {
   });
 
   test("clamps a shifted tabTime to `now - stayOpen` when stayOpen shrinks during the pause", async () => {
-    settings.stayOpen = jest.fn(() => 0);
-    jest.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
+    settings.stayOpen = vi.fn(() => 0);
+    vi.spyOn(Date, "now").mockReturnValue(unpausedAtMs);
 
     await chrome.storage.local.set({ tabTimes: { "1": 500 } }); // predates the pause
 
@@ -72,14 +73,14 @@ describe("unwrangleTabs", () => {
     };
   }
 
-  const tabsCreateMock = jest.fn(() => Promise.resolve(createSavedTab({ id: 100 })));
-  const groupMock = jest.fn(() => Promise.resolve(existingGroupId));
-  const tabGroupsGetMock = jest.fn((groupId: number) =>
+  const tabsCreateMock = vi.fn(() => Promise.resolve(createSavedTab({ id: 100 })));
+  const groupMock = vi.fn(() => Promise.resolve(existingGroupId));
+  const tabGroupsGetMock = vi.fn((groupId: number) =>
     groupId === existingGroupId
       ? Promise.resolve({ id: groupId })
       : Promise.reject(new Error(`No group with id: ${groupId}.`)),
   );
-  const sessionsRestoreMock = jest.fn(() =>
+  const sessionsRestoreMock = vi.fn(() =>
     Promise.resolve({ lastModified: 0, tab: createSavedTab({ id: 200, groupId: -1 }) }),
   );
 

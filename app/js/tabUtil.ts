@@ -6,16 +6,20 @@ import {
   getStaleAfterMs,
   shouldSaveToCorral,
 } from "./tabRules";
+import { countBy, sortBy } from "lodash-es";
 import {
   incrementTotalTabsRemoved,
   removeTabTime,
   setTabTime,
   setTabTimes,
 } from "./actions/localStorageActions";
-import settings, { SettingsSchema, SettingsSchemaWrangleOption } from "./settings";
+import settings, {
+  type LastTabBehaviorOption,
+  SettingsSchema,
+  SettingsSchemaWrangleOption,
+} from "./settings";
 import { ACTIVE_TAB_TIMER_FREEZE_WINDOW_MS } from "./constants";
 import { TabTimes } from "./types";
-import { sortBy } from "lodash-es";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
 
@@ -90,15 +94,15 @@ export function wrangleTabs(
     }
   }
 
-  if (tabIdsToRemove.length > 0)
-    tabIdsToRemove.forEach((tabId) => {
-      // * Intentionally not awaiting tab removal! If removal needs to be awaited then this func
-      //   must be rewritten to get store values before/after async ops.
-      // * Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func
-      //   signature then the *whole call* fails and closes nothing. Close all tabs possible.
-      //   @see https://github.com/tabwrangler/tabwrangler/issues/597
-      void chrome.tabs.remove(tabId);
-    });
+  // Intentionally not awaiting tab removal! If removal needs to be awaited then this func must be
+  // rewritten to get store values before/after async ops.
+  if (tabIdsToRemove.length > 0) {
+    if (settings.get("lastTabBehavior") === "newTab")
+      removeTabsKeepingWindowsQueue = removeTabsKeepingWindowsQueue.then(() =>
+        removeTabsKeepingWindows(tabs),
+      );
+    else removeTabs(tabIdsToRemove);
+  }
 
   // Trim saved tabs to the max allocated by the setting. Browser extension storage is limited and
   // thus cannot allow saved tabs to grow indefinitely.
@@ -110,6 +114,44 @@ export function wrangleTabs(
   }
 
   return savedTabs;
+}
+
+function removeTabs(tabIds: number[]) {
+  // Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func signature
+  // then the *whole call* fails and closes nothing. Close all tabs possible.
+  // @see https://github.com/tabwrangler/tabwrangler/issues/597
+  tabIds.forEach((tabId) => void chrome.tabs.remove(tabId));
+}
+
+// Each batch starts when the batch before it is done, so its query does not see the tabs that the
+// batch before it closes.
+// shortcut: the queue is per script context; a popup and the background can still race, serialize
+// in the background if that shows up.
+let removeTabsKeepingWindowsQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Removes the tabs. Before that, opens the New Tab page in each normal window that would lose all
+ * of its tabs, so the window stays open.
+ */
+async function removeTabsKeepingWindows(tabs: chrome.tabs.Tab[]): Promise<void> {
+  const tabIds = new Set(tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id])));
+  const windowIds = new Set(tabs.map((tab) => tab.windowId));
+  await Promise.all(
+    Array.from(windowIds, async (windowId) => {
+      try {
+        const windowTabs = await chrome.tabs.query({ windowId, windowType: "normal" });
+        if (
+          windowTabs.length > 0 &&
+          windowTabs.every((tab) => tab.id != null && tabIds.has(tab.id))
+        )
+          await chrome.tabs.create({ windowId });
+      } catch (error) {
+        console.error("[removeTabsKeepingWindows]", error);
+      }
+    }),
+  );
+  // One call per tab, as in `removeTabs`.
+  await Promise.allSettled(Array.from(tabIds, (tabId) => chrome.tabs.remove(tabId)));
 }
 
 // Returns the tabs saved to the corral.
@@ -259,13 +301,30 @@ export function shouldFreezeActiveTabTimer(timeRemainingSeconds: number): boolea
 
 type LockSettings = Pick<SettingsSchema, "lockedIds" | "lockedWindowIds" | "tabRules">;
 
-export type WrangleNowSettings = LockSettings & Pick<SettingsSchema, "minTabs" | "minTabsStrategy">;
+export type WrangleNowSettings = LockSettings &
+  Pick<SettingsSchema, "lastTabBehavior" | "minTabs" | "minTabsStrategy">;
 
+const NEW_TAB_URLS = ["about:newtab", "chrome://newtab/", "edge://newtab/"];
+
+/**
+ * Returns the tabs that are not locked. With `lastTabBehavior` "newTab", also leaves out the New Tab
+ * page when it is the only tab of its window: closing it would only open a new New Tab page.
+ */
 function filterUnlockedTabs(
   tabs: chrome.tabs.Tab[],
   lockSettings: LockSettings,
+  lastTabBehavior: LastTabBehaviorOption,
 ): chrome.tabs.Tab[] {
-  return tabs.filter((tab) => !isTabLocked(tab, lockSettings));
+  const tabCounts = countBy(tabs, (tab) => tab.windowId);
+  return tabs.filter(
+    (tab) =>
+      !isTabLocked(tab, lockSettings) &&
+      !(
+        lastTabBehavior === "newTab" &&
+        tabCounts[tab.windowId] === 1 &&
+        NEW_TAB_URLS.includes(tab.url ?? "")
+      ),
+  );
 }
 
 export function findTabsToCloseCandidates(
@@ -274,11 +333,15 @@ export function findTabsToCloseCandidates(
 ): chrome.tabs.Tab[] {
   const now = Date.now();
   const minTabs = settings.get("minTabs");
-  const unlockedTabs = filterUnlockedTabs(tabs, {
-    lockedIds: settings.get("lockedIds"),
-    lockedWindowIds: settings.get("lockedWindowIds"),
-    tabRules: settings.get("tabRules"),
-  });
+  const unlockedTabs = filterUnlockedTabs(
+    tabs,
+    {
+      lockedIds: settings.get("lockedIds"),
+      lockedWindowIds: settings.get("lockedWindowIds"),
+      tabRules: settings.get("tabRules"),
+    },
+    settings.get("lastTabBehavior"),
+  );
 
   if (unlockedTabs.length - minTabs <= 0) return [];
 
@@ -303,7 +366,7 @@ export function findTabsToWrangleNow(
   tabTimes: TabTimes,
   tabs: chrome.tabs.Tab[],
   protectedTabId: number | undefined,
-  { minTabs, minTabsStrategy, ...lockSettings }: WrangleNowSettings,
+  { lastTabBehavior, minTabs, minTabsStrategy, ...lockSettings }: WrangleNowSettings,
 ): chrome.tabs.Tab[] {
   const now = Date.now();
 
@@ -313,7 +376,7 @@ export function findTabsToWrangleNow(
   }
 
   function findInGroup(groupTabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] {
-    const unlockedTabs = filterUnlockedTabs(groupTabs, lockSettings);
+    const unlockedTabs = filterUnlockedTabs(groupTabs, lockSettings, lastTabBehavior);
     const excess = unlockedTabs.length - minTabs;
     if (excess <= 0) return [];
     return sortBy(

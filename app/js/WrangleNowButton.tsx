@@ -17,6 +17,7 @@ export default function WrangleNowButton() {
   const [isWrangling, setIsWrangling] = useState(false);
 
   const wrangleNowSettings: WrangleNowSettings = {
+    lastTabBehavior: useSetting("lastTabBehavior"),
     lockedIds: useSetting("lockedIds"),
     lockedWindowIds: useSetting("lockedWindowIds"),
     minTabs: useSetting("minTabs"),

@@ -418,6 +418,10 @@
     "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
     "message": "Reset a tab's timer only after it is active for 1 second"
   },
+  "options_option_lastTabBehavior_label": {
+    "description": "Label for the switch: when on and Tab Wrangler closes the last tab of a window, it first opens the browser's New Tab page in that window, so the window stays open",
+    "message": "Keep windows open: open a New Tab page when the last tab closes"
+  },
   "options_option_minTabs_label": {
     "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",
     "message": "Auto-close stale tabs if there are more than:"

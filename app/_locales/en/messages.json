@@ -613,6 +613,10 @@
   "tabLock_lockedStatus_autolocked": {
     "message": "Auto-locked"
   },
+  "tabLock_lockedStatus_pausingTimers": {
+    "description": "Status of an open tab whose Tab Rule is pausing all tab timers",
+    "message": "Pausing timers"
+  },
   "tabLock_lockedStatus_locked": {
     "message": "Locked"
   },
@@ -703,6 +707,16 @@
   "tabLock_timerOutsideActiveHours_tooltip": {
     "description": "Tooltip shown next to a tab's paused countdown while it is outside the active hours set in Options",
     "message": "Outside active hours: timers do NOT count down"
+  },
+  "tabLock_timerRulePaused_tooltip": {
+    "description": "Tooltip shown next to a tab's paused countdown while a Tab Rule is pausing all tab timers. The placeholder is that rule's conditions, like 'URL includes example.com AND Current tab'.",
+    "message": "Paused by the Tab Rule \"$RULE$\": timers do NOT count down",
+    "placeholders": {
+      "rule": {
+        "content": "$1",
+        "example": "URL includes example.com AND Current tab"
+      }
+    }
   },
   "tabLock_timerPaused_tooltip": {
     "description": "Tooltip shown next to a tab's paused countdown while the extension is paused",
@@ -978,6 +992,14 @@
     "description": "Tab rule action that locks matching tabs so they are never auto-closed",
     "message": "Lock tab"
   },
+  "options_tabRules_action_pauseTimers": {
+    "description": "Tab Rule action. While any open tab matches the rule, no tab's timer counts down and no tabs are closed.",
+    "message": "Pause all tab timers"
+  },
+  "options_tabRules_action_pauseTimers_help": {
+    "description": "Help text shown under the 'Pause all tab timers' action while editing a Tab Rule. 'Current tab' is the name of a rule condition.",
+    "message": "While a tab matches this rule, no tab's timer counts down and no tabs are closed. Add the \"Current tab\" condition to pause only while you are on that tab."
+  },
   "options_tabRules_action_stale": {
     "description": "Tab rule action in the action menu, followed by inputs for how long matching tabs must be inactive before they're marked stale and can be auto-closed",
     "message": "Mark tab stale after inactive for"
@@ -1019,6 +1041,14 @@
   "options_tabRules_condition_appWindow": {
     "description": "Tab rule condition matching tabs in an app window, like an installed web app (PWA) that opens in its own window. The tab is the implied subject, as in \"If in an app window, then lock tab\"",
     "message": "In an app window"
+  },
+  "options_tabRules_condition_current": {
+    "description": "Tab rule condition matching the tab the user is on: the selected tab of the browser window used last. The tab is the implied subject, as in \"If current tab, then pause all tab timers\"",
+    "message": "Current tab"
+  },
+  "options_tabRules_condition_current_help": {
+    "description": "Tooltip explaining the 'Current tab' tab rule condition",
+    "message": "The selected tab of the browser window you used last. Selected tabs in other windows don't match."
   },
   "options_tabRules_condition_audible": {
     "description": "Tab rule condition matching tabs that are currently playing audio. The tab is the implied subject, as in \"If playing audio, then lock tab\"",

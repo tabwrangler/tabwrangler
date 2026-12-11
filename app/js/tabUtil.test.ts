@@ -1,6 +1,8 @@
+import { ALWAYS_ACTIVE_HOURS, DAYS_OF_WEEK } from "./activeHours";
 import {
   AVERAGE_TAB_BYTES_SIZE,
   type WrangleNowSettings,
+  excludeTimeSince,
   findPositionByHostnameAndTitle,
   findPositionByURL,
   findTabToFreeze,
@@ -21,6 +23,7 @@ import {
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { TabTimes } from "./types";
 import { TextEncoder } from "util";
+import frontWindow from "./frontWindow";
 import { setSavedTabs } from "./actions/localStorageActions";
 import settings from "./settings";
 
@@ -300,6 +303,34 @@ describe("getTabLockStatus", () => {
     });
   });
 
+  test("locks a tab whose rule pauses all tab timers, so it is never a candidate to close", () => {
+    const rule = {
+      id: "video",
+      match: "every" as const,
+      when: [{ type: "current" as const }, { type: "audible" as const }],
+      then: { action: "pauseTimers" as const },
+    };
+    const tabRules = {
+      ...defaultOptions.tabRules,
+      rules: [rule, ...defaultOptions.tabRules.rules],
+    };
+
+    const watching = createTab({ active: true, audible: true });
+    frontWindow.set(watching.windowId);
+
+    expect(getTabLockStatus(watching, { ...defaultOptions, tabRules })).toEqual({
+      locked: true,
+      reason: "rule",
+      rule,
+    });
+    expect(
+      getTabLockStatus(createTab({ active: false, audible: true }), {
+        ...defaultOptions,
+        tabRules,
+      }),
+    ).toEqual({ locked: false });
+  });
+
   test("locks a pinned tab with the migrated pinned rule", () => {
     expect(getTabLockStatus(createTab({ pinned: true }), defaultOptions)).toEqual({
       locked: true,
@@ -406,6 +437,34 @@ describe("getTabLockStatus", () => {
         lockedWindowIds: [7],
       }),
     ).toEqual({ locked: true, reason: "window" });
+  });
+});
+
+describe("excludeTimeSince", () => {
+  test("adds the time since then back to every tab", () => {
+    const tabTimes: TabTimes = { 1: 1_000, 2: 4_000 };
+    excludeTimeSince(tabTimes, 5_000, 10_000, ALWAYS_ACTIVE_HOURS);
+    expect(tabTimes).toEqual({ 1: 6_000, 2: 9_000 });
+  });
+
+  test("leaves a tab used since then with a full timer", () => {
+    const tabTimes: TabTimes = { 1: 8_000, 2: 10_000 };
+    excludeTimeSince(tabTimes, 5_000, 10_000, ALWAYS_ACTIVE_HOURS);
+    expect(tabTimes).toEqual({ 1: 10_000, 2: 10_000 });
+  });
+
+  test("leaves out time outside active hours, which is excluded separately", () => {
+    // Asleep from 4:59 PM until 9:30 AM the next day, with active hours from 9 to 5
+    const since = new Date("2026-10-07T16:59").getTime();
+    const now = new Date("2026-10-08T09:30").getTime();
+    const activeHours = DAYS_OF_WEEK.map((dayOfWeek) => ({
+      dayOfWeek,
+      startMinute: 9 * 60,
+      endMinute: 17 * 60,
+    }));
+    const tabTimes: TabTimes = { 1: since - 60 * 60_000 };
+    excludeTimeSince(tabTimes, since, now, activeHours);
+    expect(tabTimes).toEqual({ 1: since - 60 * 60_000 + 31 * 60_000 });
   });
 });
 

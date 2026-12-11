@@ -1,9 +1,11 @@
+import { type ActiveHours, inactiveMs } from "./activeHours";
 import { StorageLocalPersistState, getStorageLocalPersist } from "./queries";
 import {
   type TabRule,
   type TabRulesConfig,
   findMatchingRule,
   getStaleAfterMs,
+  isLockOutcome,
   shouldSaveToCorral,
 } from "./tabRules";
 import {
@@ -195,12 +197,28 @@ export type TabLockStatus =
   | { locked: true; reason: "rule"; rule: TabRule }
   | { locked: true; reason: "window" };
 
+/**
+ * Adds the time since `sinceMs` back to every tab's time, so it does not count against the tab. A
+ * tab used since then stays at `nowMs`: a full timer. Time outside active hours is left out because
+ * `excludeTimeOutsideActiveHours` already excludes it.
+ */
+export function excludeTimeSince(
+  tabTimes: TabTimes,
+  sinceMs: number,
+  nowMs: number,
+  activeHours: ActiveHours,
+): void {
+  const excludedMs = nowMs - sinceMs - inactiveMs(sinceMs, nowMs, activeHours);
+  for (const tabId of Object.keys(tabTimes))
+    tabTimes[tabId] = Math.min(tabTimes[tabId] + excludedMs, nowMs);
+}
+
 export function getTabLockStatus(
   tab: chrome.tabs.Tab,
   { lockedIds, lockedWindowIds, tabRules }: LockSettings,
 ): TabLockStatus {
   const rule = findMatchingRule(tab, tabRules);
-  if (rule?.then.action === "lock") return { locked: true, reason: "rule", rule };
+  if (rule != null && isLockOutcome(rule.then)) return { locked: true, reason: "rule", rule };
   if (tab.id != null && lockedIds.indexOf(tab.id) !== -1) return { locked: true, reason: "manual" };
   if (lockedWindowIds.indexOf(tab.windowId) !== -1) return { locked: true, reason: "window" };
 

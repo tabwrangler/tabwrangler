@@ -26,6 +26,7 @@ const CONDITION_TYPES: ConditionType[] = [
   "title",
   "pinned",
   "audible",
+  "current",
   "groupId",
   "groupTitle",
   "appWindow",
@@ -574,6 +575,7 @@ function conditionLabel(position: number) {
 const CONDITION_TYPE_MESSAGES: Record<ConditionType, string> = {
   appWindow: "options_tabRules_condition_appWindow",
   audible: "options_tabRules_condition_audible",
+  current: "options_tabRules_condition_current",
   groupId: "options_tabRules_condition_grouped",
   groupTitle: "options_tabRules_condition_groupTitle",
   pinned: "options_tabRules_condition_pinned",
@@ -626,6 +628,16 @@ function ConditionText({ condition }: { condition: TabCondition }) {
         <span className="text-nowrap tab-rule-shrink">
           {conditionTypeLabel(condition.type)}{" "}
           <code className="tab-rule-value">{condition.value}</code>
+        </span>
+      );
+    case "current":
+      return (
+        <span
+          className="text-nowrap"
+          title={chrome.i18n.getMessage("options_tabRules_condition_current_help")}
+        >
+          <i className="fas fa-eye me-1" />
+          {conditionTypeLabel("current")}
         </span>
       );
     case "appWindow":
@@ -705,6 +717,7 @@ function RuleForm({
         ifLabel={conditionLabel}
         then={
           <OutcomeFields
+            canPauseTimers
             onChange={(then) => {
               onChange({ ...draft, then });
             }}
@@ -746,6 +759,11 @@ function RuleForm({
                   className="form-select form-select-sm w-auto"
                   disabled={readOnly}
                   name={`${inputId}-conditionType`}
+                  title={
+                    condition.type === "current"
+                      ? chrome.i18n.getMessage("options_tabRules_condition_current_help")
+                      : undefined
+                  }
                   onChange={(event) => {
                     updateCondition(index, {
                       ...condition,
@@ -894,6 +912,13 @@ function RuleOutcomeText({ outcome }: { outcome: RuleOutcome }) {
           {chrome.i18n.getMessage("options_tabRules_action_lock")}
         </div>
       );
+    case "pauseTimers":
+      return (
+        <div className="text-nowrap">
+          <i className="fas fa-pause me-1" />
+          {chrome.i18n.getMessage("options_tabRules_action_pauseTimers")}
+        </div>
+      );
     case "stale": {
       // The marker splits the message where the duration goes, so it can be styled like condition
       // values wherever a translation puts it.
@@ -954,11 +979,14 @@ function RuleClause({
 // starts from the default duration rather than one entered before.
 function OutcomeFields({
   autoFocus = false,
+  canPauseTimers = false,
   onChange,
   outcome,
   readOnly,
 }: {
   autoFocus?: boolean;
+  // Not offered for the "Else" rule: it matches every tab, so timers would never run.
+  canPauseTimers?: boolean;
   onChange: (outcome: RuleOutcome) => void;
   outcome: RuleOutcome;
   readOnly: boolean;
@@ -973,17 +1001,37 @@ function OutcomeFields({
         disabled={readOnly}
         name="action"
         onChange={(event) => {
-          onChange(
-            event.target.value === "stale"
-              ? { action: "stale", afterSeconds: DEFAULT_STALE_AFTER_SECONDS, save: "corral" }
-              : { action: "lock" },
-          );
+          switch (event.target.value) {
+            case "pauseTimers":
+              onChange({ action: "pauseTimers" });
+              break;
+            case "stale":
+              onChange({
+                action: "stale",
+                afterSeconds: DEFAULT_STALE_AFTER_SECONDS,
+                save: "corral",
+              });
+              break;
+            default:
+              onChange({ action: "lock" });
+          }
         }}
         value={outcome.action}
       >
         <option value="lock">{chrome.i18n.getMessage("options_tabRules_action_lock")}</option>
         <option value="stale">{chrome.i18n.getMessage("options_tabRules_action_stale")}</option>
+        {/* Still listed for a rule that already has it, so the select shows the saved action. */}
+        {(canPauseTimers || outcome.action === "pauseTimers") && (
+          <option value="pauseTimers">
+            {chrome.i18n.getMessage("options_tabRules_action_pauseTimers")}
+          </option>
+        )}
       </select>
+      {outcome.action === "pauseTimers" && (
+        <div className="form-text mt-0">
+          {chrome.i18n.getMessage("options_tabRules_action_pauseTimers_help")}
+        </div>
+      )}
       {outcome.action === "stale" && (
         <>
           <DurationInput
@@ -1233,6 +1281,7 @@ function conditionToDraft(condition: TabCondition): ConditionDraft | null {
     return { type: condition.type, value: condition.value };
   if (condition.type === "appWindow") return { type: "appWindow", value: "" };
   if (condition.type === "audible") return { type: "audible", value: "" };
+  if (condition.type === "current") return { type: "current", value: "" };
   if (condition.type === "groupId" && condition.op === "some")
     return { type: "groupId", value: "" };
   if (condition.type === "pinned") return { type: "pinned", value: "" };
@@ -1242,6 +1291,7 @@ function conditionToDraft(condition: TabCondition): ConditionDraft | null {
 function draftToCondition(draft: ConditionDraft): TabCondition {
   if (draft.type === "appWindow") return { type: "appWindow" };
   if (draft.type === "audible") return { type: "audible" };
+  if (draft.type === "current") return { type: "current" };
   if (draft.type === "groupId") return { type: "groupId", op: "some" };
   if (draft.type === "pinned") return { type: "pinned" };
   return { type: draft.type, op: "includes", value: draft.value };

@@ -284,14 +284,9 @@ async function isIdle(): Promise<boolean> {
   return state !== "active";
 }
 
-// When a check last found a Tab Rule pausing all tab timers, while one has been since. Tab times
-// exclude the time paused up to here. Stored too, for the open-tabs list to show where countdowns
-// stopped.
-let rulePauseCheckedAt: number | undefined;
-async function endRulePause() {
-  if (rulePauseCheckedAt == null) return;
-  rulePauseCheckedAt = undefined;
-  await chrome.storage.local.set({ rulePauseCheckedAt: null });
+// A pause and an idle period exclude their own time, so a rule's pause ends where they begin.
+function endRulePause(): Promise<void> {
+  return chrome.storage.local.remove("rulePauseCheckedAt");
 }
 
 let wasWithinActiveHours: boolean | undefined;
@@ -315,8 +310,7 @@ async function checkToClose() {
       updateIcon();
     }
 
-    // Extension is paused, no work needs to be done. A pause and an idle period exclude their own
-    // time, so a rule's pause ends where they begin.
+    // Extension is paused, no work needs to be done.
     if (storageSyncPersist.paused) {
       await endRulePause();
       return;
@@ -330,12 +324,16 @@ async function checkToClose() {
     }
 
     const tabsToClose = await ASYNC_LOCK.acquire("local.tabTimes", async () => {
-      const [lastFocusedWindow, allWindows, { tabTimes }] = await Promise.all([
+      const [lastFocusedWindow, allWindows, { tabTimes, ...stored }] = await Promise.all([
         // "last focused“ must be queried separately because "last focused" is not a property of
         // `Window`, only whether it is *currently* focused
         chrome.windows.getLastFocused(),
         chrome.windows.getAll({ populate: true }),
-        chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} }),
+        chrome.storage.local.get<{
+          browserStartedAt: number | null;
+          rulePauseCheckedAt: number | null;
+          tabTimes: TabTimes;
+        }>({ browserStartedAt: null, rulePauseCheckedAt: null, tabTimes: {} }),
       ]);
 
       const allTabs = allWindows.flatMap((win) => win.tabs ?? []);
@@ -348,11 +346,19 @@ async function checkToClose() {
       frontWindow.set(lastFocusedWindow.id);
 
       // While a Tab Rule pauses all timers, add the time since the last check back to every tab,
-      // like time outside active hours, so countdowns stay where they were.
+      // like time outside active hours, so countdowns stay where they were. Only between two checks
+      // that both find the pause, so up to one check interval counts where it starts and ends. The
+      // last check is read from storage because it can be hours ago, after a sleep or a stopped
+      // service worker. One from before a browser restart is ignored: startup already excludes the
+      // time the browser was closed.
       const pausedByRule = withinActiveHours && findTimerPausingTab(allTabs, tabRules) != null;
-      if (pausedByRule && rulePauseCheckedAt != null)
-        excludeTimeSince(tabTimes, rulePauseCheckedAt, updatedAt);
-      rulePauseCheckedAt = pausedByRule ? updatedAt : undefined;
+      const { browserStartedAt, rulePauseCheckedAt } = stored;
+      if (
+        pausedByRule &&
+        rulePauseCheckedAt != null &&
+        (browserStartedAt == null || rulePauseCheckedAt >= browserStartedAt)
+      )
+        excludeTimeSince(tabTimes, rulePauseCheckedAt, updatedAt, settings.get("activeHours"));
 
       // Update active tab in last focused window to make sure it does not get closed.
       const tabIdToFreeze = findTabToFreeze(allWindows, lastFocusedWindow.id, tabTimes);
@@ -416,10 +422,11 @@ async function checkToClose() {
       await chrome.storage.local.set({
         lockedTabPersistKeys,
         lockedWindowPersistKeys,
-        rulePauseCheckedAt: rulePauseCheckedAt ?? null,
         tabTimes: nextTabTimes,
         tabTimesByPersistKey: nextTabTimesByPersistKey,
+        ...(pausedByRule && { rulePauseCheckedAt: updatedAt }),
       });
+      if (!pausedByRule) await endRulePause();
       return candidateTabs;
     });
 

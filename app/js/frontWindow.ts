@@ -17,7 +17,11 @@ const FrontWindow = {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       // A focus change that arrived meanwhile is newer than this result.
       if (version === 0) FrontWindow.set(tab?.windowId);
-    })();
+    })().catch((error) => {
+      // Let the next call try again.
+      initPromise = undefined;
+      throw error;
+    });
     return initPromise;
   },
 

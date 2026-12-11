@@ -717,6 +717,7 @@ function RuleForm({
         ifLabel={conditionLabel}
         then={
           <OutcomeFields
+            canPauseTimers
             onChange={(then) => {
               onChange({ ...draft, then });
             }}
@@ -978,11 +979,14 @@ function RuleClause({
 // starts from the default duration rather than one entered before.
 function OutcomeFields({
   autoFocus = false,
+  canPauseTimers = false,
   onChange,
   outcome,
   readOnly,
 }: {
   autoFocus?: boolean;
+  // Not offered for the "Else" rule: it matches every tab, so timers would never run.
+  canPauseTimers?: boolean;
   onChange: (outcome: RuleOutcome) => void;
   outcome: RuleOutcome;
   readOnly: boolean;
@@ -1016,9 +1020,12 @@ function OutcomeFields({
       >
         <option value="lock">{chrome.i18n.getMessage("options_tabRules_action_lock")}</option>
         <option value="stale">{chrome.i18n.getMessage("options_tabRules_action_stale")}</option>
-        <option value="pauseTimers">
-          {chrome.i18n.getMessage("options_tabRules_action_pauseTimers")}
-        </option>
+        {/* Still listed for a rule that already has it, so the select shows the saved action. */}
+        {(canPauseTimers || outcome.action === "pauseTimers") && (
+          <option value="pauseTimers">
+            {chrome.i18n.getMessage("options_tabRules_action_pauseTimers")}
+          </option>
+        )}
       </select>
       {outcome.action === "pauseTimers" && (
         <div className="form-text mt-0">

@@ -11,6 +11,8 @@ import {
   setActiveWindow,
 } from "./activeHours";
 
+import { afterEach, describe, expect, test } from "vitest";
+
 const HOUR_MS = 60 * 60 * 1000;
 
 function at(isoLocal: string): number {

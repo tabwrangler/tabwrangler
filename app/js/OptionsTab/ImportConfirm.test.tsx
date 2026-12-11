@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ImportConfirm from "./ImportConfirm";
 import type { ParsedImport } from "../actions/importExportActions";
@@ -14,9 +15,9 @@ function renderConfirm(
   fields: Partial<ParsedImport>,
   { closedTabCount = 87, error = null }: { closedTabCount?: number; error?: Error | null } = {},
 ) {
-  const onCancel = jest.fn();
-  const onChooseFile = jest.fn();
-  const onImport = jest.fn();
+  const onCancel = vi.fn();
+  const onChooseFile = vi.fn();
+  const onImport = vi.fn();
   const confirm = (parsed: ParsedImport) => (
     <ImportConfirm
       closedTabCount={closedTabCount}
@@ -24,7 +25,7 @@ function renderConfirm(
       fileName="TabWranglerExport-2026-11-18.json"
       onCancel={onCancel}
       onChooseFile={onChooseFile}
-      onExited={jest.fn()}
+      onExited={vi.fn()}
       onImport={onImport}
       parsed={parsed}
       show

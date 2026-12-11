@@ -1,3 +1,4 @@
+import { type ActiveHours, inactiveMs } from "./activeHours";
 import { StorageLocalPersistState, getStorageLocalPersist } from "./queries";
 import {
   type TabRule,
@@ -198,11 +199,18 @@ export type TabLockStatus =
 
 /**
  * Adds the time since `sinceMs` back to every tab's time, so it does not count against the tab. A
- * tab used since then stays at `nowMs`: a full timer.
+ * tab used since then stays at `nowMs`: a full timer. Time outside active hours is left out because
+ * `excludeTimeOutsideActiveHours` already excludes it.
  */
-export function excludeTimeSince(tabTimes: TabTimes, sinceMs: number, nowMs: number): void {
+export function excludeTimeSince(
+  tabTimes: TabTimes,
+  sinceMs: number,
+  nowMs: number,
+  activeHours: ActiveHours,
+): void {
+  const excludedMs = nowMs - sinceMs - inactiveMs(sinceMs, nowMs, activeHours);
   for (const tabId of Object.keys(tabTimes))
-    tabTimes[tabId] = Math.min(tabTimes[tabId] + nowMs - sinceMs, nowMs);
+    tabTimes[tabId] = Math.min(tabTimes[tabId] + excludedMs, nowMs);
 }
 
 export function getTabLockStatus(

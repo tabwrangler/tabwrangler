@@ -37,6 +37,7 @@ import {
 } from "./js/commands";
 import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
+import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
 import settings from "./js/settings";
@@ -120,7 +121,7 @@ chrome.runtime.onStartup.addListener(async () => {
 let onActivatedGeneration = 0;
 chrome.tabs.onActivated.addListener(async function onActivated(tabInfo) {
   const generation = ++onActivatedGeneration;
-  await Promise.all([settings.init(), tabGroupTitles.init()]);
+  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
 
   // *Always* update last accessed because onActivated always matters for each tab
   if (settings.get("debounceOnActivated")) debouncedUpdateLastAccessed(tabInfo.tabId);
@@ -188,7 +189,7 @@ chrome.windows.onRemoved.addListener((windowId: number) => {
 
 chrome.commands.onCommand.addListener(async (command) => {
   // A command can be what starts the service worker, before startup has loaded settings.
-  await Promise.all([settings.init(), tabGroupTitles.init()]);
+  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
   switch (command) {
     case "lock-unlock-active-tab":
       await lockUnlockActiveTab();
@@ -217,7 +218,7 @@ chrome.commands.onCommand.addListener(async (command) => {
 // Before Tab Rules are first saved, the rules in effect are derived from the legacy settings. So a
 // migration that saves them changes no timeouts.
 async function onTabRulesChanged({ newValue, oldValue }: chrome.storage.StorageChange) {
-  await settings.init();
+  await Promise.all([appWindows.init(), settings.init()]);
   await resetTabTimesPastTimeout(
     oldValue ?? settings.getLegacyTabRules(),
     newValue ?? settings.getLegacyTabRules(),
@@ -532,26 +533,35 @@ async function migratePersistedData(
 }
 
 async function startup() {
+  // Session storage survives a service worker restart but is cleared when the browser restarts
+  // (and when the extension is installed, updated, or reloaded).
+  const { startupCompletedAt } = await chrome.storage.session.get<{ startupCompletedAt?: number }>(
+    "startupCompletedAt",
+  );
+  const isBrowserLaunch = startupCompletedAt == null;
+
   await Promise.all([
     // Wait for browser to finish restoring tabs from the previous session before migrating data.
-    tabsRestoredPromise,
+    isBrowserLaunch ? tabsRestoredPromise : null,
     settings.init(),
     tabGroupTitles.init(),
+    appWindows.init(),
   ]);
 
   await Promise.all([updateIcon(), updateClosedCount()]);
 
-  if (settings.get("purgeClosedTabs") !== false) await removeAllSavedTabs();
+  if (isBrowserLaunch && settings.get("purgeClosedTabs") !== false) await removeAllSavedTabs();
 
   const allTabs = await chrome.tabs.query({});
   await settings.cleanupLockedIds(allTabs);
 
-  // Runs on every startup rather than detecting a browser restart: tabs whose IDs survived (a
-  // service worker or extension restart) keep their stored data, and only tabs with new IDs (a
-  // browser restart) are matched by persist key.
+  // Runs on every startup, not only a browser launch: tabs whose IDs survived (a service worker or
+  // extension restart) keep their stored data, and only tabs with new IDs (a browser restart) are
+  // matched by persist key.
   const { tabsToRelock, windowIdsToRelock } = await migratePersistedData(allTabs);
   await Promise.all([settings.lockTabs(tabsToRelock), settings.lockWindows(windowIdsToRelock)]);
 
+  await chrome.storage.session.set({ startupCompletedAt: Date.now() });
   startupComplete = true;
   scheduleCheckToClose();
 }

@@ -3,12 +3,15 @@ import {
   type TabRulesConfig,
   buildTabRulesFromLegacySettings,
 } from "../tabRules";
+import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import TabRules from "./TabRules";
 
-const mockSettings: Record<string, unknown> = {};
-jest.mock("../useSetting", () => (key: string) => mockSettings[key]);
-jest.mock("../settings", () => ({
+const mockSettings: Record<string, unknown> = vi.hoisted(() => ({}));
+vi.mock("../useSetting", () => ({
+  default: (key: string) => mockSettings[key],
+}));
+vi.mock("../settings", () => ({
   __esModule: true,
   default: { get: (key: string) => mockSettings[key] },
 }));
@@ -27,18 +30,32 @@ beforeEach(() => {
   Object.assign(chrome.i18n, { getMessage: (key: string) => key });
   Object.assign(chrome.tabs, { query: () => Promise.resolve([]) });
   // jsdom has no Web Animations API; reduced motion skips the animations.
-  window.matchMedia = jest.fn(() => ({ matches: true }) as MediaQueryList);
+  window.matchMedia = vi.fn(
+    () =>
+      ({
+        matches: true,
+      }) as MediaQueryList,
+  );
 });
 
-function lastSavedTabRules(onSaveSetting: jest.Mock): TabRulesConfig {
-  const [key, value] = onSaveSetting.mock.lastCall;
+afterEach(() => {
+  Object.assign(globalThis, { HAS_APP_WINDOWS: true });
+});
+
+function conditionTypeOptions(): (string | null)[] {
+  const select = screen.getByLabelText("options_tabRules_condition");
+  return Array.from(select.querySelectorAll("option"), (option) => option.getAttribute("value"));
+}
+
+function lastSavedTabRules(onSaveSetting: Mock): TabRulesConfig {
+  const [key, value] = onSaveSetting.mock.lastCall!;
   expect(key).toBe("tabRules");
   return value;
 }
 
 // Summarizes each saved rule above the final "Else" rule as its URL text, or its condition type
 // when it has no text
-function lastSavedRules(onSaveSetting: jest.Mock): string[] {
+function lastSavedRules(onSaveSetting: Mock): string[] {
   return lastSavedTabRules(onSaveSetting)
     .rules.slice(0, -1)
     .map(({ when: [condition] }) => (condition.type === "url" ? condition.value : condition.type));
@@ -46,7 +63,7 @@ function lastSavedRules(onSaveSetting: jest.Mock): string[] {
 
 describe("TabRules", () => {
   test("adds new rules to the top", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -63,7 +80,7 @@ describe("TabRules", () => {
   });
 
   test("does not add a duplicate rule", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -75,7 +92,7 @@ describe("TabRules", () => {
   });
 
   test("hides the new rule form until requested and on cancel", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.queryByLabelText("options_tabRules_condition_url")).toBeNull();
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.click(screen.getByText("options_tabRules_cancel"));
@@ -83,7 +100,7 @@ describe("TabRules", () => {
   });
 
   test("moves rules up and down", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_moveUp")[2]);
     expect(lastSavedRules(onSaveSetting)).toEqual(["about:", "example", "chrome://", "audible"]);
@@ -92,14 +109,14 @@ describe("TabRules", () => {
   });
 
   test("removes a rule", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_remove")[1]);
     expect(lastSavedRules(onSaveSetting)).toEqual(["about:", "example", "audible"]);
   });
 
   test("labels the first rule If, the rest Else if, and the fallback Else", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getAllByText("options_tabRules_if")).toHaveLength(1);
     expect(screen.getAllByText("options_tabRules_elseIf")).toHaveLength(3);
     expect(screen.getAllByText("options_tabRules_else")).toHaveLength(1);
@@ -113,7 +130,7 @@ describe("TabRules", () => {
   });
 
   test("edits a rule in place", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[1]);
     const input = screen.getByDisplayValue("chrome://");
@@ -128,7 +145,7 @@ describe("TabRules", () => {
   });
 
   test("does not save an edit that duplicates another rule", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[1]);
     const input = screen.getByDisplayValue("chrome://");
@@ -139,7 +156,7 @@ describe("TabRules", () => {
   });
 
   test("cancels an edit", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[1]);
     fireEvent.change(screen.getByDisplayValue("chrome://"), { target: { value: "changed" } });
@@ -149,7 +166,7 @@ describe("TabRules", () => {
   });
 
   test("rejects new rules containing spaces", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     const input = screen.getByLabelText("options_tabRules_condition_url");
@@ -160,7 +177,7 @@ describe("TabRules", () => {
   });
 
   test("rejects edits containing spaces", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[1]);
     const input = screen.getByDisplayValue("chrome://");
@@ -171,7 +188,7 @@ describe("TabRules", () => {
   });
 
   test("saves the else timeout in seconds", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
     const minutesInput = screen.getByDisplayValue("20");
@@ -189,7 +206,7 @@ describe("TabRules", () => {
   });
 
   test("makes the else rule lock tabs", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
     fireEvent.change(screen.getByLabelText("options_tabRules_action"), {
@@ -209,7 +226,7 @@ describe("TabRules", () => {
         rule.when.length === 0 ? { ...rule, then: { action: "lock" } } : rule,
       ),
     };
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
     fireEvent.change(screen.getByLabelText("options_tabRules_action"), {
@@ -225,7 +242,7 @@ describe("TabRules", () => {
   });
 
   test("cancels editing the else rule without saving", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
     fireEvent.change(screen.getByLabelText("options_tabRules_action"), {
@@ -237,12 +254,12 @@ describe("TabRules", () => {
   });
 
   test("shows audio and tab group rules alongside URL rules", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getByText("options_tabRules_condition_audible")).toBeTruthy();
   });
 
   test("adds a rule for another condition chosen from the select", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
@@ -259,7 +276,7 @@ describe("TabRules", () => {
   });
 
   test("does not add a rule identical to another one", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
@@ -271,7 +288,7 @@ describe("TabRules", () => {
   });
 
   test("adds a rule matching all of several conditions", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -291,7 +308,7 @@ describe("TabRules", () => {
   });
 
   test("adds a rule matching any of several conditions", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.click(screen.getByText("options_tabRules_addCondition"));
@@ -314,7 +331,7 @@ describe("TabRules", () => {
   });
 
   test("removes a condition from the form", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     expect(screen.queryByLabelText("options_tabRules_removeCondition")).toBeNull();
     fireEvent.click(screen.getByText("options_tabRules_addCondition"));
@@ -324,7 +341,7 @@ describe("TabRules", () => {
   });
 
   test("disables audio and tab group conditions already in the rule", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
       target: { value: "groupId" },
@@ -337,7 +354,7 @@ describe("TabRules", () => {
   });
 
   test("flags the same URL text twice in one rule", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.click(screen.getByText("options_tabRules_addCondition"));
     const [first, second] = screen.getAllByLabelText("options_tabRules_condition_url");
@@ -347,7 +364,7 @@ describe("TabRules", () => {
   });
 
   test("adds a rule for title text, which can contain spaces", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
@@ -364,7 +381,7 @@ describe("TabRules", () => {
   });
 
   test("adds a rule for tab group name text, which can contain spaces", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
@@ -381,7 +398,7 @@ describe("TabRules", () => {
   });
 
   test("allows the same text for a URL and a title condition in one rule", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.click(screen.getByText("options_tabRules_addCondition"));
     fireEvent.change(screen.getAllByLabelText("options_tabRules_condition")[1], {
@@ -410,13 +427,13 @@ describe("TabRules", () => {
         ...tabRules.rules,
       ],
     };
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getAllByText("options_tabRules_or")).toHaveLength(1);
     expect(screen.queryByText("options_tabRules_and")).toBeNull();
   });
 
   test("changes a rule's condition when editing", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[1]);
     const select = screen.getByLabelText("options_tabRules_condition");
@@ -426,7 +443,7 @@ describe("TabRules", () => {
   });
 
   test("edits an audio rule with the select showing its condition", () => {
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[3]);
     expect((screen.getByLabelText("options_tabRules_condition") as HTMLSelectElement).value).toBe(
       "audible",
@@ -435,7 +452,7 @@ describe("TabRules", () => {
   });
 
   test("adds a rule for pinned tabs", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
@@ -443,6 +460,44 @@ describe("TabRules", () => {
     });
     fireEvent.click(screen.getByText("options_save"));
     expect(lastSavedTabRules(onSaveSetting).rules[0].when).toEqual([{ type: "pinned" }]);
+  });
+
+  test("adds a rule for tabs in app windows", () => {
+    const onSaveSetting = vi.fn();
+    render(<TabRules onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getByText("options_tabRules_addRule"));
+    fireEvent.change(screen.getByLabelText("options_tabRules_condition"), {
+      target: { value: "appWindow" },
+    });
+    fireEvent.click(screen.getByText("options_save"));
+    expect(lastSavedTabRules(onSaveSetting).rules[0]).toMatchObject({
+      when: [{ type: "appWindow" }],
+      then: { action: "lock" },
+    });
+    expect(screen.getByText("options_tabRules_condition_appWindow")).toBeTruthy();
+  });
+
+  test("leaves out the app window condition in builds without app windows", () => {
+    Object.assign(globalThis, { HAS_APP_WINDOWS: false });
+    render(<TabRules onSaveSetting={vi.fn()} />);
+    fireEvent.click(screen.getByText("options_tabRules_addRule"));
+    expect(conditionTypeOptions()).not.toContain("appWindow");
+    expect(conditionTypeOptions()).toContain("pinned");
+  });
+
+  test("keeps the app window condition of an imported rule in builds without app windows", () => {
+    Object.assign(globalThis, { HAS_APP_WINDOWS: false });
+    (mockSettings.tabRules as TabRulesConfig).rules.unshift({
+      id: "apps",
+      match: "every",
+      when: [{ type: "appWindow" }],
+      then: { action: "lock" },
+    });
+    render(<TabRules onSaveSetting={vi.fn()} />);
+    fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[0]);
+    expect(screen.getByLabelText<HTMLSelectElement>("options_tabRules_condition").value).toBe(
+      "appWindow",
+    );
   });
 
   test("shows the migrated pinned rule", () => {
@@ -453,7 +508,7 @@ describe("TabRules", () => {
       secondsInactive: 0,
       whitelist: [],
     });
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(
       screen.getAllByText("options_tabRules_if")[0].closest(".tab-rule-clause")?.textContent,
     ).toContain("options_tabRules_condition_pinned");
@@ -467,13 +522,13 @@ describe("TabRules", () => {
       when: [{ type: "groupId", op: "none" }],
       then: { action: "lock" },
     });
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getByText("options_tabRules_condition_notGrouped")).toBeTruthy();
     expect(screen.queryByText("options_tabRules_condition_grouped")).toBeNull();
   });
 
   test("adds a rule that marks tabs stale after a set time", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -508,7 +563,7 @@ describe("TabRules", () => {
         ...tabRules.rules,
       ],
     };
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     // The new rule's timeout and the Else rule's.
     expect(screen.getAllByText("options_tabRules_action_staleAfter")).toHaveLength(2);
   });
@@ -553,7 +608,7 @@ describe("TabRules", () => {
         ...tabRules.rules,
       ],
     };
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     for (const [text, dateTime, title] of [
       ["8 seconds", "PT8S", null],
       ["1 hour", "PT1H", null],
@@ -570,7 +625,7 @@ describe("TabRules", () => {
   });
 
   test("adds a stale rule that doesn't save closed tabs to the corral", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -604,12 +659,12 @@ describe("TabRules", () => {
         ...tabRules.rules,
       ],
     };
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getAllByText("options_tabRules_save_none")).toHaveLength(1);
   });
 
   test("saves a duration typed just before pressing Enter", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -643,7 +698,7 @@ describe("TabRules", () => {
         ...tabRules.rules,
       ],
     };
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[0]);
     const form = screen.getByLabelText("options_tabRules_action").closest("form")!;
@@ -659,7 +714,7 @@ describe("TabRules", () => {
   });
 
   test("can't save a rule that marks tabs stale after zero time", () => {
-    const onSaveSetting = jest.fn();
+    const onSaveSetting = vi.fn();
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
@@ -679,7 +734,7 @@ describe("TabRules", () => {
   test("labels the else rule Always when it is the only rule", () => {
     const tabRules = mockSettings.tabRules as TabRulesConfig;
     mockSettings.tabRules = { ...tabRules, rules: tabRules.rules.slice(-1) };
-    render(<TabRules onSaveSetting={jest.fn()} />);
+    render(<TabRules onSaveSetting={vi.fn()} />);
     expect(screen.getByText("options_tabRules_always")).toBeTruthy();
     expect(screen.queryByText("options_tabRules_else")).toBeNull();
     fireEvent.click(screen.getByText("options_tabRules_addRule"));

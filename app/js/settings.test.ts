@@ -1,13 +1,14 @@
+import { type Mock, beforeEach, describe, expect, test, vi } from "vitest";
 import Settings, { SETTINGS_DEFAULTS } from "./settings";
 
 function mockSyncStorage(items: Record<string, unknown>) {
-  (chrome.storage.sync.get as jest.Mock).mockResolvedValue(items);
-  (chrome.storage.sync.set as jest.Mock).mockResolvedValue(undefined);
+  (chrome.storage.sync.get as Mock).mockResolvedValue(items);
+  (chrome.storage.sync.set as Mock).mockResolvedValue(undefined);
 }
 
 // Each test loads settings again, as a fresh extension page would.
 function resetSettings() {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   Settings._initPromise = undefined;
   Settings._stored = {};
   Settings.cache = { ...SETTINGS_DEFAULTS };
@@ -118,7 +119,7 @@ describe("storage changes", () => {
   });
 
   test("updates the cache and notifies subscribers", () => {
-    const listener = jest.fn();
+    const listener = vi.fn();
     Settings.subscribe("maxTabs", listener);
     Settings._onStorageChanged({ maxTabs: { newValue: 200, oldValue: 500 } }, "sync");
     expect(Settings.get("maxTabs")).toBe(200);
@@ -148,7 +149,7 @@ describe("storage changes", () => {
   });
 
   test("follows legacy settings that sync in before tabRules are saved", () => {
-    const listener = jest.fn();
+    const listener = vi.fn();
     Settings.subscribe("tabRules", listener);
     Settings._onStorageChanged({ whitelist: { newValue: ["github.com"] } }, "sync");
     expect(Settings.get("tabRules").rules.map(({ when }) => when)).toEqual([
@@ -171,7 +172,7 @@ describe("storage changes", () => {
   test("keeps a change made while settings were loading", async () => {
     resetSettings();
     let resolveGet: (items: Record<string, unknown>) => void = () => {};
-    (chrome.storage.sync.get as jest.Mock).mockReturnValue(
+    (chrome.storage.sync.get as Mock).mockReturnValue(
       new Promise((resolve) => {
         resolveGet = resolve;
       }),

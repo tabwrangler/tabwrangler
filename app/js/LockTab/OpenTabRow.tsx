@@ -361,6 +361,12 @@ function RuleLockedReason({ rule }: { rule: TabRule }) {
 
   const [condition] = rule.when;
   switch (rule.when.length === 1 ? condition.type : null) {
+    case "appWindow":
+      return (
+        <abbr title={chrome.i18n.getMessage("tabLock_lockedReason_appWindow")}>
+          {chrome.i18n.getMessage("tabLock_lockedStatus_autolocked")}
+        </abbr>
+      );
     case "audible":
       return (
         <abbr title={chrome.i18n.getMessage("tabLock_lockedReason_audible")}>
@@ -411,6 +417,8 @@ function describeCondition(condition: TabCondition): string {
       return chrome.i18n.getMessage("options_tabRules_condition_titleIncludes", condition.value);
     case "url":
       return chrome.i18n.getMessage("options_tabRules_condition_urlIncludes", condition.value);
+    case "appWindow":
+      return chrome.i18n.getMessage("options_tabRules_condition_appWindow");
     case "audible":
       return chrome.i18n.getMessage("options_tabRules_condition_audible");
     case "groupId":

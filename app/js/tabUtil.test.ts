@@ -3,14 +3,18 @@ import {
   type WrangleNowSettings,
   findPositionByHostnameAndTitle,
   findPositionByURL,
+  findSelectedTabId,
   findTabToFreeze,
   findTabsToCloseCandidates,
   findTabsToWrangleNow,
+  getResetDelayMs,
   getTabLockStatus,
   getURLPositionFilterByWrangleOption,
+  hasBeenSelectedFor,
   makeTabPersistKey,
   resetTabTimesPastTimeout,
   shouldFreezeActiveTabTimer,
+  trackSelectedTab,
   wrangleTabsAndPersist,
 } from "./tabUtil";
 import {
@@ -757,6 +761,85 @@ describe("findTabToFreeze", () => {
 
   test("returns undefined when no tabs have times", () => {
     expect(findTabToFreeze(windows, undefined, {})).toBeUndefined();
+  });
+});
+
+describe("findSelectedTabId", () => {
+  const windows: chrome.windows.Window[] = [
+    {
+      id: 1,
+      tabs: [createTab({ id: 1, windowId: 1, active: true }), createTab({ id: 2, windowId: 1 })],
+    } as chrome.windows.Window,
+    {
+      id: 2,
+      tabs: [createTab({ id: 3, windowId: 2 }), createTab({ id: 4, windowId: 2, active: true })],
+    } as chrome.windows.Window,
+  ];
+
+  test("returns the active tab in the last focused window", () => {
+    expect(findSelectedTabId(windows, 2)).toBe(4);
+  });
+
+  test("returns undefined when the window is inaccessible", () => {
+    expect(findSelectedTabId(windows, 99)).toBeUndefined();
+    expect(findSelectedTabId(windows, undefined)).toBeUndefined();
+  });
+});
+
+describe("trackSelectedTab", () => {
+  test("starts with the tab first seen selected", () => {
+    expect(trackSelectedTab(undefined, 1, 5_000)).toEqual({ id: 1, since: 5_000 });
+  });
+
+  test("keeps when the tab was first seen while it stays selected", () => {
+    const selectedTab = { id: 1, since: 5_000 };
+    expect(trackSelectedTab(selectedTab, 1, 10_000)).toBe(selectedTab);
+  });
+
+  test("starts over when another tab is selected", () => {
+    expect(trackSelectedTab({ id: 1, since: 5_000 }, 2, 10_000)).toEqual({ id: 2, since: 10_000 });
+  });
+
+  test("starts over when a tab is selected again", () => {
+    let selectedTab = trackSelectedTab({ id: 1, since: 5_000 }, 2, 10_000);
+    selectedTab = trackSelectedTab(selectedTab, 1, 15_000);
+    expect(selectedTab).toEqual({ id: 1, since: 15_000 });
+  });
+
+  test("forgets the tab when no selected tab is known", () => {
+    expect(trackSelectedTab({ id: 1, since: 5_000 }, undefined, 10_000)).toBeUndefined();
+  });
+});
+
+describe("hasBeenSelectedFor", () => {
+  const selectedTab = { id: 1, since: 5_000 };
+
+  test("is false until the delay has passed", () => {
+    expect(hasBeenSelectedFor(selectedTab, 30_000, 34_999)).toBe(false);
+  });
+
+  test("is true once the delay has passed", () => {
+    expect(hasBeenSelectedFor(selectedTab, 30_000, 35_000)).toBe(true);
+  });
+
+  test("is true right away without a delay", () => {
+    expect(hasBeenSelectedFor(selectedTab, 0, 5_000)).toBe(true);
+  });
+});
+
+describe("getResetDelayMs", () => {
+  function mockSettings(values: Record<string, unknown>) {
+    settings.get = vi.fn().mockImplementation((key: string) => values[key]);
+  }
+
+  test("is the configured number of seconds", () => {
+    mockSettings({ debounceOnActivated: true, debounceOnActivatedSeconds: 30 });
+    expect(getResetDelayMs()).toBe(30_000);
+  });
+
+  test("is 0 when timers reset right away", () => {
+    mockSettings({ debounceOnActivated: false, debounceOnActivatedSeconds: 30 });
+    expect(getResetDelayMs()).toBe(0);
   });
 });
 

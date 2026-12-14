@@ -12,20 +12,25 @@ import {
 } from "./js/storage";
 import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
 import { RuntimeMessage, UnwrangleTabsResponse } from "./js/messages";
-import { SessionTab, TabTimes } from "./js/types";
 import {
+  type SelectedTab,
+  findSelectedTabId,
   findTabToFreeze,
   findTabsToCloseCandidates,
+  getResetDelayMs,
+  hasBeenSelectedFor,
   isTabLocked,
   makeTabPersistKey,
   makeWindowPersistKey,
   onNewTab,
   removeTab,
   resetTabTimesPastTimeout,
+  trackSelectedTab,
   updateClosedCount,
   updateLastAccessed,
   wrangleTabs,
 } from "./js/tabUtil";
+import { SessionTab, TabTimes } from "./js/types";
 import { getStorageLocalPersist, getStorageSyncPersist } from "./js/queries";
 import {
   lockUnlockActiveTab,
@@ -38,7 +43,6 @@ import {
 import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
-import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
@@ -103,7 +107,40 @@ async function updateIcon(tab?: chrome.tabs.Tab): Promise<void> {
   });
 }
 
-const debouncedUpdateLastAccessed = debounce(updateLastAccessed, 1000);
+// The tab selected in the last focused window and since when. Its timer resets once it has stayed
+// selected for the reset delay, so a tab that is only passed over keeps its countdown. Kept in
+// memory only: after the service worker restarts, the wait starts again.
+let selectedTab: SelectedTab | undefined;
+let resetSelectedTabTimeout: NodeJS.Timeout | undefined;
+
+async function resetSelectedTabTimer(tabId: number) {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const now = Date.now();
+  selectedTab = trackSelectedTab(selectedTab, tab?.id, now);
+  if (selectedTab?.id === tabId && hasBeenSelectedFor(selectedTab, getResetDelayMs(), now))
+    await updateLastAccessed(tabId);
+}
+
+async function onTabSelected(tabId: number, windowId: number) {
+  const delayMs = getResetDelayMs();
+  if (delayMs === 0) {
+    await updateLastAccessed(tabId);
+    return;
+  }
+
+  // A tab that becomes active in another window, like the neighbor of a closed tab, is not in use.
+  const activatedAt = Date.now();
+  const lastFocusedWindow = await chrome.windows.getLastFocused();
+  if (lastFocusedWindow.id !== windowId) return;
+
+  selectedTab = { id: tabId, since: activatedAt };
+  if (resetSelectedTabTimeout != null) clearTimeout(resetSelectedTabTimeout);
+  resetSelectedTabTimeout = setTimeout(
+    () => resetSelectedTabTimer(tabId).catch((error) => console.error("[onActivated]", error)),
+    Math.max(0, delayMs - (Date.now() - activatedAt)),
+  );
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   // Without a known start time, conservatively treat every saved tab's group as stale
   const { browserStartedAt } = await chrome.storage.local.get("browserStartedAt");
@@ -123,9 +160,10 @@ chrome.tabs.onActivated.addListener(async function onActivated(tabInfo) {
   const generation = ++onActivatedGeneration;
   await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
 
-  // *Always* update last accessed because onActivated always matters for each tab
-  if (settings.get("debounceOnActivated")) debouncedUpdateLastAccessed(tabInfo.tabId);
-  else updateLastAccessed(tabInfo.tabId);
+  // *Always* track the tab because onActivated always matters for each tab
+  onTabSelected(tabInfo.tabId, tabInfo.windowId).catch((error) =>
+    console.error("[onActivated]", error),
+  );
 
   // Ignore any but the most recent callback.
   if (generation !== onActivatedGeneration) return;
@@ -314,9 +352,18 @@ async function checkToClose() {
       const lockedWindowIds = new Set(settings.get("lockedWindowIds"));
       const updatedAt = Date.now();
 
-      // Update active tab in last focused window to make sure it does not get closed.
+      // Update active tab in last focused window to make sure it does not get closed. Its timer
+      // only resets once it has been selected for the reset delay; until then its time is left as
+      // it was, so a tab that is only passed over keeps its countdown.
+      selectedTab = trackSelectedTab(
+        selectedTab,
+        findSelectedTabId(allWindows, lastFocusedWindow.id),
+        updatedAt,
+      );
+      const awaitingReset =
+        selectedTab != null && !hasBeenSelectedFor(selectedTab, getResetDelayMs(), updatedAt);
       const tabIdToFreeze = findTabToFreeze(allWindows, lastFocusedWindow.id, tabTimes);
-      if (tabIdToFreeze != null) tabTimes[String(tabIdToFreeze)] = updatedAt;
+      if (tabIdToFreeze != null && !awaitingReset) tabTimes[String(tabIdToFreeze)] = updatedAt;
 
       // Refresh tabs locked by a rule so they get a full timer once the rule stops matching, like
       // when audio stops or a tab is unpinned.
@@ -328,17 +375,22 @@ async function checkToClose() {
       // Outside active hours nothing closes, but the persist keys below are still stored so locks
       // and tab times survive a browser restart.
       let candidateTabs: chrome.tabs.Tab[] = [];
+      // While the selected tab waits for its reset, closing still sees it as just used.
+      const closingTabTimes =
+        awaitingReset && tabIdToFreeze != null
+          ? { ...tabTimes, [tabIdToFreeze]: updatedAt }
+          : tabTimes;
       const minTabsStrategy = settings.get("minTabsStrategy");
       if (withinActiveHours) {
         switch (minTabsStrategy) {
           case "allWindows":
             // * "allWindows" - sum tabs across all open browser windows
-            candidateTabs = findTabsToCloseCandidates(tabTimes, allTabs);
+            candidateTabs = findTabsToCloseCandidates(closingTabTimes, allTabs);
             break;
           case "givenWindow":
             // * "givenWindow" (default) - count tabs within any given window
             candidateTabs = allWindows.flatMap((win) =>
-              win.tabs == null ? [] : findTabsToCloseCandidates(tabTimes, win.tabs),
+              win.tabs == null ? [] : findTabsToCloseCandidates(closingTabTimes, win.tabs),
             );
             break;
           default:

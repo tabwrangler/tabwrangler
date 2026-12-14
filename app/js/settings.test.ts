@@ -40,6 +40,21 @@ describe("settings", () => {
   test("throws an exception when maxTabs would exceed browser quota", () => {
     expect(() => Settings.set("maxTabs", 10000)).toThrowError();
   });
+
+  test("stores debounceOnActivatedSeconds as a number", () => {
+    // The options page can pass the string a number input holds.
+    Settings.set("debounceOnActivatedSeconds", "30" as unknown as number);
+    expect(Settings.get("debounceOnActivatedSeconds")).toBe(30);
+  });
+
+  test.each([0, -1, 1.5, NaN, "", "abc"])(
+    "throws an exception when debounceOnActivatedSeconds is %j",
+    (seconds) => {
+      expect(() =>
+        Settings.set("debounceOnActivatedSeconds", seconds as unknown as number),
+      ).toThrowError();
+    },
+  );
 });
 
 describe("tabRules migration", () => {

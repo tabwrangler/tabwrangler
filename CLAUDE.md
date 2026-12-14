@@ -64,6 +64,11 @@ their matching rule's timeout, respects `minTabs` / `minTabsStrategy` (`"givenWi
 window; `"allWindows"` counts across all windows), and returns the oldest eligible tabs up to the
 configured `maxTabs` limit.
 
+The active tab in the last focused window never closes. With `debounceOnActivated` on, its timer
+resets only once it has stayed selected for `debounceOnActivatedSeconds`; until then
+`checkToClose` leaves its time in `tabTimes` as it was, so a tab that is only passed over keeps
+its countdown. `background.ts` tracks that tab in memory (`trackSelectedTab`).
+
 ### Tab Rules (`app/js/tabRules.ts`)
 
 The `tabRules` sync setting is an ordered list of rules, and the first matching rule decides

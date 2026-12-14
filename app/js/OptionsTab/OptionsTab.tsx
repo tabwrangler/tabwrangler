@@ -13,6 +13,7 @@ import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
 import { IDLE_PERMISSIONS } from "../constants";
 import ImportConfirm from "./ImportConfirm";
+import ResetDelayOption from "./ResetDelayOption";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
 import Toast from "react-bootstrap/Toast";
@@ -291,20 +292,7 @@ export default function OptionsTab() {
               </div>
             </div>
           </div>
-          <div className="form-check form-switch mb-1 mt-2">
-            <input
-              className="form-check-input"
-              defaultChecked={settings.get("debounceOnActivated")}
-              id="debounceOnActivated"
-              name="debounceOnActivated"
-              onChange={handleSettingsChange}
-              role="switch"
-              type="checkbox"
-            />
-            <label className="form-check-label" htmlFor="debounceOnActivated">
-              {chrome.i18n.getMessage("options_option_debounceOnActivated_label")}
-            </label>
-          </div>
+          <ResetDelayOption onSaveSetting={saveSetting} />
           <PauseWhenIdleOption onSaveSetting={saveSetting} />
         </form>
         <ActiveHours onSaveSetting={saveSetting} />

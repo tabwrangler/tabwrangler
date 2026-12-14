@@ -223,6 +223,51 @@ export function makeWindowPersistKey(tabs: chrome.tabs.Tab[]): string | undefine
   return keys.length > 0 ? keys.join("|") : undefined;
 }
 
+/** The tab selected in the last focused window and when it was first seen selected there. */
+export type SelectedTab = { id: number; since: number };
+
+/**
+ * How long a tab must stay selected before its timer resets, or 0 to reset it right away.
+ */
+export function getResetDelayMs(): number {
+  return settings.get("debounceOnActivated")
+    ? settings.get("debounceOnActivatedSeconds") * 1000
+    : 0;
+}
+
+/**
+ * Returns the ID of the active tab in the last focused window, or `undefined` if that window is
+ * not accessible (e.g. a private window).
+ */
+export function findSelectedTabId(
+  windows: chrome.windows.Window[],
+  lastFocusedWindowId: number | undefined,
+): number | undefined {
+  return windows.find((win) => win.id === lastFocusedWindowId)?.tabs?.find((tab) => tab.active)?.id;
+}
+
+/**
+ * Returns the selected tab to remember: unchanged while `tabId` stays selected, so `since` keeps
+ * the time it was first seen, and started over at `nowMs` once another tab is selected.
+ */
+export function trackSelectedTab(
+  selectedTab: SelectedTab | undefined,
+  tabId: number | undefined,
+  nowMs: number,
+): SelectedTab | undefined {
+  if (tabId == null) return undefined;
+  return selectedTab?.id === tabId ? selectedTab : { id: tabId, since: nowMs };
+}
+
+/** Whether a tab has stayed selected long enough for its timer to reset. */
+export function hasBeenSelectedFor(
+  selectedTab: SelectedTab,
+  delayMs: number,
+  nowMs: number,
+): boolean {
+  return nowMs - selectedTab.since >= delayMs;
+}
+
 /**
  * Returns the ID of the tab whose timer should be frozen: the active tab in the last focused
  * window. If that window is not accessible (e.g. a private window), falls back to the tab with the
@@ -233,9 +278,7 @@ export function findTabToFreeze(
   lastFocusedWindowId: number | undefined,
   tabTimes: TabTimes,
 ): number | undefined {
-  const activeTabId = windows
-    .find((win) => win.id === lastFocusedWindowId)
-    ?.tabs?.find((tab) => tab.active)?.id;
+  const activeTabId = findSelectedTabId(windows, lastFocusedWindowId);
   if (activeTabId != null) return activeTabId;
 
   let newestTabId: number | undefined;

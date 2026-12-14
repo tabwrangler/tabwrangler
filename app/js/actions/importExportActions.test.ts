@@ -137,6 +137,7 @@ describe("exportData", () => {
         corralTabSortOrder: null,
         createContextMenu: true,
         debounceOnActivated: true,
+        debounceOnActivatedSeconds: 1,
         lockTabSortOrder: null,
         maxTabs: 1000,
         minTabs: 12,

@@ -1,5 +1,6 @@
 import "./LockTab.css";
 import { createContext, useEffect, useMemo, useRef, useState } from "react";
+import { findMatchingRule, findTimerPausingTab } from "../tabRules";
 import { lockTabId, lockWindowId, unlockTabId, unlockWindowId } from "../storage";
 import settings, { type LockTabSortOrderOption } from "../settings";
 import { Dropdown } from "react-bootstrap";
@@ -195,6 +196,12 @@ export default function LockTab({ collapsedGroupIds, setCollapsedGroupIds }: Loc
     });
   }, [currSorter, currWindow?.id, tabTimesQuery.data, tabsQuery.data]);
 
+  // The Tab Rule pausing all tab timers, if an open tab matches one.
+  const tabRules = useSetting("tabRules");
+  const timerPausingTab = findTimerPausingTab(tabsQuery.data ?? [], tabRules);
+  const timerPausingRule =
+    timerPausingTab == null ? null : findMatchingRule(timerPausingTab, tabRules);
+
   const getTabLockStatus = useGetTabLockStatus();
   const unlockedTabCount =
     tabsQuery.data?.filter((tab) => !getTabLockStatus(tab).locked).length ?? 0;
@@ -335,6 +342,7 @@ export default function LockTab({ collapsedGroupIds, setCollapsedGroupIds }: Loc
               tabGroupsById={tabGroupsById}
               tabs={tabs}
               tabTimes={tabTimesQuery.data}
+              timerPausingRule={timerPausingRule}
               totalUnlockedTabCount={unlockedTabCount}
               onToggle={toggleWindow}
               onToggleGroupCollapsed={toggleGroupCollapsed}

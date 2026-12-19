@@ -731,6 +731,62 @@ describe("TabRules", () => {
     expect(onSaveSetting).not.toHaveBeenCalled();
   });
 
+  test("adds a rule that pauses all tab timers while a matching tab is the current tab", () => {
+    const onSaveSetting = vi.fn();
+    render(<TabRules onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getByText("options_tabRules_addRule"));
+    fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
+      target: { value: "youtube.com" },
+    });
+    fireEvent.click(screen.getByText("options_tabRules_addCondition"));
+    fireEvent.change(screen.getAllByLabelText("options_tabRules_condition")[1], {
+      target: { value: "current" },
+    });
+    fireEvent.change(screen.getByLabelText("options_tabRules_action"), {
+      target: { value: "pauseTimers" },
+    });
+    expect(screen.getByText("options_tabRules_action_pauseTimers_help")).toBeTruthy();
+    fireEvent.click(screen.getByText("options_save"));
+    expect(lastSavedTabRules(onSaveSetting).rules[0]).toEqual(
+      expect.objectContaining({
+        match: "every",
+        then: { action: "pauseTimers" },
+        when: [{ type: "url", op: "includes", value: "youtube.com" }, { type: "current" }],
+      }),
+    );
+  });
+
+  test("shows a saved rule that pauses timers and lets it be edited", () => {
+    const tabRules = mockSettings.tabRules as TabRulesConfig;
+    mockSettings.tabRules = {
+      ...tabRules,
+      rules: [
+        {
+          id: "video",
+          match: "every",
+          when: [{ type: "url", op: "includes", value: "youtube.com" }, { type: "current" }],
+          then: { action: "pauseTimers" },
+        },
+        ...tabRules.rules,
+      ],
+    };
+    render(<TabRules onSaveSetting={vi.fn()} />);
+    expect(screen.getByText("options_tabRules_action_pauseTimers")).toBeTruthy();
+    expect(screen.getByText("options_tabRules_condition_current")).toBeTruthy();
+
+    fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[0]);
+    expect((screen.getByLabelText("options_tabRules_action") as HTMLSelectElement).value).toBe(
+      "pauseTimers",
+    );
+  });
+
+  test("does not offer pausing timers for the Else rule, which matches every tab", () => {
+    render(<TabRules onSaveSetting={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
+    const actions = screen.getByLabelText("options_tabRules_action") as HTMLSelectElement;
+    expect([...actions.options].map((option) => option.value)).toEqual(["lock", "stale"]);
+  });
+
   test("labels the else rule Always when it is the only rule", () => {
     const tabRules = mockSettings.tabRules as TabRulesConfig;
     mockSettings.tabRules = { ...tabRules, rules: tabRules.rules.slice(-1) };

@@ -23,6 +23,8 @@ interface OpenTabRowProps {
   tab: chrome.tabs.Tab;
   tabGroup?: chrome.tabGroups.TabGroup;
   tabTime: number | undefined;
+  // The Tab Rule pausing all tab timers, if an open tab matches one.
+  timerPausingRule: TabRule | null;
   tabsWillAutoClose: boolean;
   windowId: number;
   windowLocked: boolean;
@@ -43,6 +45,7 @@ export default function OpenTabRow({
   tab,
   tabGroup,
   tabTime: tabTimeProp,
+  timerPausingRule,
   tabsWillAutoClose,
   windowId,
   windowLocked,
@@ -62,11 +65,13 @@ export default function OpenTabRow({
   const pausedAt = paused ? pauseTimes?.pausedAt : null;
   const idleAt = pauseTimes?.idleAt;
   const clockCheckedAt = pauseTimes?.clockCheckedAt;
+  // Tab times exclude a rule's pause only up to the background's last check.
+  const rulePausedAt = timerPausingRule == null ? null : pauseTimes?.rulePauseCheckedAt;
 
   // Timers do not count down while paused or idle, so show them as they were when that began. Tab
   // times exclude time outside active hours only up to `clockCheckedAt`, so leave out the rest
   // until then, as `excludeInactiveHours` will.
-  const timersPausedAt = pausedAt ?? idleAt ?? now;
+  const timersPausedAt = pausedAt ?? idleAt ?? rulePausedAt ?? now;
   const timerNow = Math.max(
     clockCheckedAt == null
       ? timersPausedAt
@@ -77,7 +82,12 @@ export default function OpenTabRow({
   const cutOff = timerNow - staleAfterMs;
   const timeRemaining = -1 * Math.round((cutOff - tabTime) / 1000);
   const isOverdue =
-    !tabLockStatus.locked && !windowLocked && !paused && !outsideActiveHours && timeRemaining < 0;
+    !tabLockStatus.locked &&
+    !windowLocked &&
+    !paused &&
+    !outsideActiveHours &&
+    timerPausingRule == null &&
+    timeRemaining < 0;
 
   const titleCellRef = useRef<HTMLTableCellElement>(null);
   const titleCellContentRef = useRef<HTMLDivElement>(null);
@@ -173,6 +183,7 @@ export default function OpenTabRow({
             hasPausedAt={pausedAt != null}
             isBrowserIdle={idleAt != null}
             isOutsideActiveHours={outsideActiveHours}
+            timerPausingRule={timerPausingRule}
             isTabActive={tab.active}
             staleAfterMs={staleAfterMs}
             timerFrozen={
@@ -251,6 +262,7 @@ function TabLockContent({
   isTabActive,
   staleAfterMs,
   timerFrozen,
+  timerPausingRule,
   tabLockStatus,
   tabsWillAutoClose,
   timeRemaining,
@@ -262,6 +274,7 @@ function TabLockContent({
   isTabActive: boolean;
   staleAfterMs: number;
   timerFrozen: boolean;
+  timerPausingRule: TabRule | null;
   tabLockStatus: TabLockStatus;
   tabsWillAutoClose: boolean;
   timeRemaining: number;
@@ -314,6 +327,10 @@ function TabLockContent({
       timeLeftContent = <OutsideActiveHoursTimeRemaining timeRemaining={timeRemaining} />;
     } else if (isBrowserIdle) {
       timeLeftContent = <IdleTimeRemaining timeRemaining={timeRemaining} />;
+    } else if (timerPausingRule != null) {
+      timeLeftContent = (
+        <RulePausedTimeRemaining rule={timerPausingRule} timeRemaining={timeRemaining} />
+      );
     } else if (timeRemaining <= 0 && tabsWillAutoClose) {
       // Countdown finished and tabs are eligible to close — waiting for the background interval.
       timeLeftContent = <time className="font-monospace">{formatSecondsToDhms(0)}</time>;
@@ -340,12 +357,18 @@ function TabLockContent({
 }
 
 function RuleLockedReason({ rule }: { rule: TabRule }) {
-  if (rule.when.length > 1) {
-    const join = chrome.i18n
-      .getMessage(rule.match === "some" ? "options_tabRules_or" : "options_tabRules_and")
-      .toLocaleUpperCase();
+  if (rule.then.action === "pauseTimers") {
     return (
-      <abbr title={rule.when.map(describeCondition).join(` ${join} `)}>
+      <abbr title={describeRule(rule)}>
+        <i className="fas fa-pause me-1" />
+        {chrome.i18n.getMessage("tabLock_lockedStatus_pausingTimers")}
+      </abbr>
+    );
+  }
+
+  if (rule.when.length > 1) {
+    return (
+      <abbr title={describeRule(rule)}>
         {chrome.i18n.getMessage("tabLock_lockedStatus_autolocked")}
       </abbr>
     );
@@ -406,6 +429,14 @@ function RuleLockedReason({ rule }: { rule: TabRule }) {
   }
 }
 
+function describeRule(rule: TabRule): string {
+  if (rule.when.length === 0) return chrome.i18n.getMessage("tabLock_lockedReason_else");
+  const join = chrome.i18n
+    .getMessage(rule.match === "some" ? "options_tabRules_or" : "options_tabRules_and")
+    .toLocaleUpperCase();
+  return rule.when.map(describeCondition).join(` ${join} `);
+}
+
 function describeCondition(condition: TabCondition): string {
   switch (condition.type) {
     case "groupTitle":
@@ -419,6 +450,8 @@ function describeCondition(condition: TabCondition): string {
       return chrome.i18n.getMessage("options_tabRules_condition_urlIncludes", condition.value);
     case "appWindow":
       return chrome.i18n.getMessage("options_tabRules_condition_appWindow");
+    case "current":
+      return chrome.i18n.getMessage("options_tabRules_condition_current");
     case "audible":
       return chrome.i18n.getMessage("options_tabRules_condition_audible");
     case "groupId":
@@ -457,6 +490,29 @@ function OutsideActiveHoursTimeRemaining({ timeRemaining }: { timeRemaining: num
     >
       <span>
         <i className="text-warning opacity-50 fas fa-moon" />{" "}
+        <time className="font-monospace">{formatSecondsToDhms(Math.max(0, timeRemaining))}</time>
+      </span>
+    </OverlayTrigger>
+  );
+}
+
+function RulePausedTimeRemaining({
+  rule,
+  timeRemaining,
+}: {
+  rule: TabRule;
+  timeRemaining: number;
+}) {
+  return (
+    <OverlayTrigger
+      overlay={
+        <Tooltip>
+          {chrome.i18n.getMessage("tabLock_timerRulePaused_tooltip", describeRule(rule))}
+        </Tooltip>
+      }
+    >
+      <span>
+        <i className="text-warning opacity-50 fas fa-pause" />{" "}
         <time className="font-monospace">{formatSecondsToDhms(Math.max(0, timeRemaining))}</time>
       </span>
     </OverlayTrigger>

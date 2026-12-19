@@ -18,7 +18,6 @@ import settings, {
   SettingsSchema,
   SettingsSchemaWrangleOption,
 } from "./settings";
-import { ACTIVE_TAB_TIMER_FREEZE_WINDOW_MS } from "./constants";
 import { TabTimes } from "./types";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
@@ -293,10 +292,6 @@ export function findTabToFreeze(
     }
   }
   return newestTabId;
-}
-
-export function shouldFreezeActiveTabTimer(timeRemainingSeconds: number): boolean {
-  return timeRemainingSeconds >= ACTIVE_TAB_TIMER_FREEZE_WINDOW_MS / 1000;
 }
 
 type LockSettings = Pick<SettingsSchema, "lockedIds" | "lockedWindowIds" | "tabRules">;

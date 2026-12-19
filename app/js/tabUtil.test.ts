@@ -10,7 +10,6 @@ import {
   getURLPositionFilterByWrangleOption,
   makeTabPersistKey,
   resetTabTimesPastTimeout,
-  shouldFreezeActiveTabTimer,
   wrangleTabsAndPersist,
 } from "./tabUtil";
 import {
@@ -560,16 +559,6 @@ describe("getURLPositionFilterByWrangleOption", () => {
     const filterFunction = getURLPositionFilterByWrangleOption([], "hostnameAndTitleMatch");
     expect(filterFunction).not.toBeNull();
     expect(filterFunction(createTab({ url: "http://www.test.com", title: "test" }))).toBe(-1);
-  });
-});
-
-describe("shouldFreezeActiveTabTimer", () => {
-  test("returns true when timeRemaining is at or beyond twice the check interval", () => {
-    expect(shouldFreezeActiveTabTimer(10)).toBe(true);
-  });
-
-  test("returns false when timeRemaining is less than twice the check interval", () => {
-    expect(shouldFreezeActiveTabTimer(9)).toBe(false);
   });
 });
 

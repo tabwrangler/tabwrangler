@@ -2,10 +2,9 @@ import { SessionTab, TabWithIndex } from "./types";
 import { addSavedTabs, insertSavedTabsAt, removeSavedTabs } from "./actions/localStorageActions";
 import { assertUnreachable, serializeTab } from "./util";
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { requestUnwrangleTabs, requestWrangleNow } from "./messages";
 import { getStorageLocalPersist } from "./queries";
-import { requestUnwrangleTabs } from "./messages";
 import { sessionFuzzyMatchesTab } from "./tabUtil";
-import { wrangleNow as wrangleNowCommand } from "./commands";
 
 interface RemoveAction {
   tabsWithIndices: TabWithIndex[];
@@ -147,7 +146,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const wrangleNow = useCallback(async () => {
-    recordWrangle(await wrangleNowCommand());
+    recordWrangle(await requestWrangleNow());
   }, [recordWrangle]);
 
   const undo = useCallback(async () => {
@@ -176,10 +175,10 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
             chrome.sessions.getRecentlyClosed(),
           ]);
           const corralTabKeys = new Set(savedTabs.map(serializeTab));
-          const savedByWrangle = new Set(lastAction.savedTabs);
+          const savedByWrangle = new Set(lastAction.savedTabs.map((tab) => tab.id));
           await requestUnwrangleTabs(
             lastAction.tabs
-              .filter((tab) => !savedByWrangle.has(tab) || corralTabKeys.has(serializeTab(tab)))
+              .filter((tab) => !savedByWrangle.has(tab.id) || corralTabKeys.has(serializeTab(tab)))
               .map((tab) => ({
                 session: sessions.find((session) => sessionFuzzyMatchesTab(session, tab)),
                 tab,

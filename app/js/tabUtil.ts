@@ -19,6 +19,7 @@ import settings, {
   SettingsSchemaWrangleOption,
 } from "./settings";
 import { TabTimes } from "./types";
+import newTabPages from "./newTabPages";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
 
@@ -97,9 +98,7 @@ export function wrangleTabs(
   // rewritten to get store values before/after async ops.
   if (tabIdsToRemove.length > 0) {
     if (settings.get("lastTabBehavior") === "newTab")
-      removeTabsKeepingWindowsQueue = removeTabsKeepingWindowsQueue.then(() =>
-        removeTabsKeepingWindows(tabs),
-      );
+      lastWindowCheck = removeTabsKeepingWindows(tabs, lastWindowCheck);
     else removeTabs(tabIdsToRemove);
   }
 
@@ -122,18 +121,23 @@ function removeTabs(tabIds: number[]) {
   tabIds.forEach((tabId) => void chrome.tabs.remove(tabId));
 }
 
-// Each batch starts when the batch before it is done, so its query does not see the tabs that the
-// batch before it closes.
-// shortcut: the queue is per script context; a popup and the background can still race, serialize
-// in the background if that shows up.
-let removeTabsKeepingWindowsQueue: Promise<void> = Promise.resolve();
+// Tabs stay open, and `tabs.remove` stays pending, while a page asks the user whether to leave it. So
+// batches don't wait for removals, they only check windows one at a time and ignore closing tabs.
+// This state is per script context, so always wrangle from the background.
+const closingTabIds = new Set<number>();
+let lastWindowCheck: Promise<void> = Promise.resolve();
 
 /**
  * Removes the tabs. Before that, opens the New Tab page in each normal window that would lose all
  * of its tabs, so the window stays open.
  */
-async function removeTabsKeepingWindows(tabs: chrome.tabs.Tab[]): Promise<void> {
-  const tabIds = new Set(tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id])));
+async function removeTabsKeepingWindows(
+  tabs: chrome.tabs.Tab[],
+  previousWindowCheck: Promise<void>,
+): Promise<void> {
+  await previousWindowCheck;
+  const tabIds = tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id]));
+  tabIds.forEach((tabId) => closingTabIds.add(tabId));
   const windowIds = new Set(tabs.map((tab) => tab.windowId));
   await Promise.all(
     Array.from(windowIds, async (windowId) => {
@@ -141,16 +145,25 @@ async function removeTabsKeepingWindows(tabs: chrome.tabs.Tab[]): Promise<void> 
         const windowTabs = await chrome.tabs.query({ windowId, windowType: "normal" });
         if (
           windowTabs.length > 0 &&
-          windowTabs.every((tab) => tab.id != null && tabIds.has(tab.id))
-        )
-          await chrome.tabs.create({ windowId });
+          windowTabs.every((tab) => tab.id != null && closingTabIds.has(tab.id))
+        ) {
+          // Chrome focuses the window if the new tab is active. Closing the other tabs activates it.
+          const newTab = await chrome.tabs.create({ active: false, windowId });
+          if (newTab.id != null) await newTabPages.add(newTab.id);
+        }
       } catch (error) {
         console.error("[removeTabsKeepingWindows]", error);
       }
     }),
   );
   // One call per tab, as in `removeTabs`.
-  await Promise.allSettled(Array.from(tabIds, (tabId) => chrome.tabs.remove(tabId)));
+  tabIds.forEach(async (tabId) => {
+    try {
+      await chrome.tabs.remove(tabId);
+    } finally {
+      closingTabIds.delete(tabId);
+    }
+  });
 }
 
 // Returns the tabs saved to the corral.
@@ -299,8 +312,6 @@ type LockSettings = Pick<SettingsSchema, "lockedIds" | "lockedWindowIds" | "tabR
 export type WrangleNowSettings = LockSettings &
   Pick<SettingsSchema, "lastTabBehavior" | "minTabs" | "minTabsStrategy">;
 
-const NEW_TAB_URLS = ["about:newtab", "chrome://newtab/", "edge://newtab/"];
-
 /**
  * Returns the tabs that are not locked. With `lastTabBehavior` "newTab", also leaves out the New Tab
  * page when it is the only tab of its window: closing it would only open a new New Tab page.
@@ -314,11 +325,7 @@ function filterUnlockedTabs(
   return tabs.filter(
     (tab) =>
       !isTabLocked(tab, lockSettings) &&
-      !(
-        lastTabBehavior === "newTab" &&
-        tabCounts[tab.windowId] === 1 &&
-        NEW_TAB_URLS.includes(tab.url ?? "")
-      ),
+      !(lastTabBehavior === "newTab" && tabCounts[tab.windowId] === 1 && newTabPages.has(tab)),
   );
 }
 

@@ -419,8 +419,16 @@
     "message": "Reset a tab's timer only after it is active for 1 second"
   },
   "options_option_lastTabBehavior_label": {
-    "description": "Label for the switch: when on and Tab Wrangler closes the last tab of a window, it first opens the browser's New Tab page in that window, so the window stays open",
-    "message": "Keep windows open: open a New Tab page when the last tab closes"
+    "description": "Label preceding the menu that sets what happens when Tab Wrangler closes the last tab of a window",
+    "message": "When the last tab in a window is auto-closed:"
+  },
+  "options_option_lastTabBehavior_option_closeWindow": {
+    "description": "Label for option to let a window close when Tab Wrangler closes its last tab",
+    "message": "close the window"
+  },
+  "options_option_lastTabBehavior_option_newTab": {
+    "description": "Label for option to open the browser's New Tab page in a window when Tab Wrangler closes its last tab, so the window stays open",
+    "message": "keep the window open with a New Tab page"
   },
   "options_option_minTabs_label": {
     "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",

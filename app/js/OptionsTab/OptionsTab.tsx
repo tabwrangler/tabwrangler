@@ -292,6 +292,7 @@ export default function OptionsTab() {
               </div>
             </div>
           </div>
+          <LastTabOption onSaveSetting={saveSetting} />
           <div className="form-check form-switch mb-1 mt-2">
             <input
               className="form-check-input"
@@ -307,7 +308,6 @@ export default function OptionsTab() {
             </label>
           </div>
           <PauseWhenIdleOption onSaveSetting={saveSetting} />
-          <LastTabOption onSaveSetting={saveSetting} />
         </form>
         <ActiveHours onSaveSetting={saveSetting} />
         <h5 className="mt-3">{chrome.i18n.getMessage("tabCorral_name")}</h5>

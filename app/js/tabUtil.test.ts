@@ -30,6 +30,15 @@ vi.mock("./appWindows", () => ({
   default: { has: (windowId: number) => windowId === 7 },
 }));
 
+const newTabPageIds = vi.hoisted(() => new Set<number>());
+vi.mock("./newTabPages", () => ({
+  default: {
+    add: (tabId: number) => Promise.resolve(void newTabPageIds.add(tabId)),
+    has: (tab: chrome.tabs.Tab) =>
+      ["about:newtab", "chrome://newtab/"].includes(tab.url ?? "") || newTabPageIds.has(tab.id!),
+  },
+}));
+
 function withAppWindowLockRule(tabRules: TabRulesConfig): TabRulesConfig {
   return {
     ...tabRules,
@@ -286,6 +295,7 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
   afterEach(() => {
     Object.assign(chrome.tabs, originalTabs);
     settings.get = originalSettingsGet;
+    newTabPageIds.clear();
     vi.restoreAllMocks();
   });
 
@@ -308,7 +318,8 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
     const savedTabs = await wrangleTabsAndPersist(tabs);
 
     await waitFor(() => expect(windowTabIds(1)).toEqual([100]));
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1 });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ active: false, windowId: 1 });
+    expect(newTabPageIds).toEqual(new Set([100]));
     expect(chrome.tabs.update).not.toHaveBeenCalled();
     expect(savedTabs.map((tab) => tab.id)).toEqual([1, 2, 3]);
   });
@@ -320,6 +331,19 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
     await wrangleTabsAndPersist([tab3]);
 
     await waitFor(() => expect(windowTabIds(1)).toEqual([100]));
+  });
+
+  test("keeps windows open while a tab closed before is still asking whether to leave it", async () => {
+    mockSettings("newTab");
+    const [tab1, tab2, tab3] = openTabs;
+    const { remove } = chrome.tabs;
+    chrome.tabs.remove = vi.fn((tabId: number) =>
+      tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+    ) as unknown as typeof chrome.tabs.remove;
+    await wrangleTabsAndPersist([tab1]);
+    await wrangleTabsAndPersist([tab2, tab3]);
+
+    await waitFor(() => expect(windowTabIds(1)).toEqual([1, 100]));
   });
 
   test("closes the last tab of a popup window", async () => {

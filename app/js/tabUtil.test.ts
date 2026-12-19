@@ -10,7 +10,6 @@ import {
   getURLPositionFilterByWrangleOption,
   makeTabPersistKey,
   resetTabTimesPastTimeout,
-  shouldFreezeActiveTabTimer,
   wrangleTabsAndPersist,
 } from "./tabUtil";
 import {
@@ -29,6 +28,15 @@ import { waitFor } from "@testing-library/react";
 vi.mock("./appWindows", () => ({
   __esModule: true,
   default: { has: (windowId: number) => windowId === 7 },
+}));
+
+const newTabPageIds = vi.hoisted(() => new Set<number>());
+vi.mock("./newTabPages", () => ({
+  default: {
+    add: (tabId: number) => Promise.resolve(void newTabPageIds.add(tabId)),
+    has: (tab: chrome.tabs.Tab) =>
+      ["about:newtab", "chrome://newtab/"].includes(tab.url ?? "") || newTabPageIds.has(tab.id!),
+  },
 }));
 
 function withAppWindowLockRule(tabRules: TabRulesConfig): TabRulesConfig {
@@ -287,6 +295,7 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
   afterEach(() => {
     Object.assign(chrome.tabs, originalTabs);
     settings.get = originalSettingsGet;
+    newTabPageIds.clear();
     vi.restoreAllMocks();
   });
 
@@ -309,7 +318,8 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
     const savedTabs = await wrangleTabsAndPersist(tabs);
 
     await waitFor(() => expect(windowTabIds(1)).toEqual([100]));
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 1 });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ active: false, windowId: 1 });
+    expect(newTabPageIds).toEqual(new Set([100]));
     expect(chrome.tabs.update).not.toHaveBeenCalled();
     expect(savedTabs.map((tab) => tab.id)).toEqual([1, 2, 3]);
   });
@@ -321,6 +331,62 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
     await wrangleTabsAndPersist([tab3]);
 
     await waitFor(() => expect(windowTabIds(1)).toEqual([100]));
+  });
+
+  test("keeps windows open while a tab closed before is still asking whether to leave it", async () => {
+    mockSettings("newTab");
+    const [tab1, tab2, tab3] = openTabs;
+    const { remove } = chrome.tabs;
+    chrome.tabs.remove = vi.fn((tabId: number) =>
+      tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+    ) as unknown as typeof chrome.tabs.remove;
+    await wrangleTabsAndPersist([tab1]);
+    await wrangleTabsAndPersist([tab2, tab3]);
+
+    await waitFor(() => expect(windowTabIds(1)).toEqual([1, 100]));
+  });
+
+  test("opens no New Tab page when the user chose to stay on a tab closed before", async () => {
+    vi.useFakeTimers();
+    try {
+      mockSettings("newTab");
+      const [tab1, tab2, tab3] = openTabs;
+      const { remove } = chrome.tabs;
+      chrome.tabs.remove = vi.fn((tabId: number) =>
+        tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+      ) as unknown as typeof chrome.tabs.remove;
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await wrangleTabsAndPersist([tab2, tab3]);
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(windowTabIds(1)).toEqual([1]);
+      expect(chrome.tabs.create).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("keeps windows open when a tab the user stayed on asks again", async () => {
+    vi.useFakeTimers();
+    try {
+      mockSettings("newTab");
+      const [tab1, tab2, tab3] = openTabs;
+      const { remove } = chrome.tabs;
+      chrome.tabs.remove = vi.fn((tabId: number) =>
+        tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+      ) as unknown as typeof chrome.tabs.remove;
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(55_000);
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await wrangleTabsAndPersist([tab2, tab3]);
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(windowTabIds(1)).toEqual([1, 100]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("closes the last tab of a popup window", async () => {
@@ -560,16 +626,6 @@ describe("getURLPositionFilterByWrangleOption", () => {
     const filterFunction = getURLPositionFilterByWrangleOption([], "hostnameAndTitleMatch");
     expect(filterFunction).not.toBeNull();
     expect(filterFunction(createTab({ url: "http://www.test.com", title: "test" }))).toBe(-1);
-  });
-});
-
-describe("shouldFreezeActiveTabTimer", () => {
-  test("returns true when timeRemaining is at or beyond twice the check interval", () => {
-    expect(shouldFreezeActiveTabTimer(10)).toBe(true);
-  });
-
-  test("returns false when timeRemaining is less than twice the check interval", () => {
-    expect(shouldFreezeActiveTabTimer(9)).toBe(false);
   });
 });
 

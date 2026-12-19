@@ -10,7 +10,6 @@ import { UseNowContext } from "./LockTab";
 import cx from "classnames";
 import { inactiveMs } from "../activeHours";
 import settings from "../settings";
-import { shouldFreezeActiveTabTimer } from "../tabUtil";
 import usePauseTimesQuery from "../api/usePauseTimesQuery";
 import useSetting from "../useSetting";
 import { useStorageSyncPersistQuery } from "../storage";
@@ -175,9 +174,7 @@ export default function OpenTabRow({
             isOutsideActiveHours={outsideActiveHours}
             isTabActive={tab.active}
             staleAfterMs={staleAfterMs}
-            timerFrozen={
-              tab.active && isInLastFocusedWindow && shouldFreezeActiveTabTimer(timeRemaining)
-            }
+            timerFrozen={tab.active && isInLastFocusedWindow}
             tabLockStatus={tabLockStatus}
             tabsWillAutoClose={tabsWillAutoClose}
             timeRemaining={timeRemaining}

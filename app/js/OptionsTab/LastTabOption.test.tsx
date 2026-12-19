@@ -13,28 +13,25 @@ beforeEach(() => {
 });
 
 describe("LastTabOption", () => {
-  test("shows one switch, off for closeWindow", () => {
-    render(<LastTabOption onSaveSetting={vi.fn()} />);
-    expect(screen.queryAllByRole("radio")).toEqual([]);
-    expect(
-      screen.getByRole("switch", { name: "options_option_lastTabBehavior_label" }),
-    ).toHaveProperty("checked", false);
-    expect(screen.queryByText("options_option_lastTabBehavior_help")).toBeNull();
-  });
-
-  test("shows the switch on for newTab", () => {
+  test("shows the two behaviors with the saved one selected", () => {
     mockSettings.lastTabBehavior = "newTab";
     render(<LastTabOption onSaveSetting={vi.fn()} />);
-    expect(screen.getByRole("switch")).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("combobox", { name: "options_option_lastTabBehavior_label" }),
+    ).toHaveProperty("value", "newTab");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "options_option_lastTabBehavior_option_closeWindow",
+      "options_option_lastTabBehavior_option_newTab",
+    ]);
   });
 
-  test("saves newTab when turned on and closeWindow when turned off", () => {
+  test("saves the chosen behavior", () => {
     const onSaveSetting = vi.fn();
     const { rerender } = render(<LastTabOption onSaveSetting={onSaveSetting} />);
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "newTab" } });
     mockSettings.lastTabBehavior = "newTab";
     rerender(<LastTabOption onSaveSetting={onSaveSetting} />);
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "closeWindow" } });
     expect(onSaveSetting.mock.calls).toEqual([
       ["lastTabBehavior", "newTab"],
       ["lastTabBehavior", "closeWindow"],

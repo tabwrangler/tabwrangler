@@ -26,8 +26,8 @@ and `dist/firefox/` (Manifest v3 background scripts array). `webpack.config.js` 
 
 ### Communication between background and UI
 
-There is no message-passing protocol between background and UI (beyond a single `"reload"` command).
-All coordination goes through storage events:
+The UI sends messages (`app/js/messages.ts`) only for work that must run in the background:
+`"reload"`, `unwrangleTabs`, and `wrangleNow`. All other coordination goes through storage events:
 
 - Background writes → storage → UI React Query hooks invalidate → re-render
 - UI mutates settings/locks → storage → background `onChanged` listener reacts
@@ -43,6 +43,7 @@ All coordination goes through storage events:
 | `local`   | `idleAt`               | Timestamp when browser went idle (`pauseWhenIdle`); absent when active                       |
 | `local`   | `browserStartedAt`     | Timestamp of last browser start; saved `groupId`s older than it are stale                    |
 | `local`   | `clockCheckedAt`       | `tabTimes` exclude time outside `activeHours` up to this timestamp                           |
+| `session` | `openedNewTabIds`      | IDs of New Tab pages opened to keep windows open (`lastTabBehavior`)                         |
 | `session` | `startupCompletedAt`   | Timestamp startup last finished; absent means a browser launch, not a service worker restart |
 
 `app/js/storage.ts` wraps all storage access. Every mutating function acquires `ASYNC_LOCK`

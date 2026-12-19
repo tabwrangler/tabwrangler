@@ -11,7 +11,7 @@ import {
   setIdle,
 } from "./js/storage";
 import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
-import { RuntimeMessage, UnwrangleTabsResponse } from "./js/messages";
+import { RuntimeMessage, UnwrangleTabsResponse, WrangleNowResponse } from "./js/messages";
 import { SessionTab, TabTimes } from "./js/types";
 import {
   findTabToFreeze,
@@ -40,6 +40,7 @@ import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
 import { getTabOutcome } from "./js/tabRules";
+import newTabPages from "./js/newTabPages";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
 
@@ -189,7 +190,12 @@ chrome.windows.onRemoved.addListener((windowId: number) => {
 
 chrome.commands.onCommand.addListener(async (command) => {
   // A command can be what starts the service worker, before startup has loaded settings.
-  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
+  await Promise.all([
+    appWindows.init(),
+    newTabPages.init(),
+    settings.init(),
+    tabGroupTitles.init(),
+  ]);
   switch (command) {
     case "lock-unlock-active-tab":
       await lockUnlockActiveTab();
@@ -546,6 +552,7 @@ async function startup() {
     settings.init(),
     tabGroupTitles.init(),
     appWindows.init(),
+    newTabPages.init(),
   ]);
 
   await Promise.all([updateIcon(), updateClosedCount()]);
@@ -609,6 +616,22 @@ async function handleUnwrangleTabs(
   }
 }
 
+async function handleWrangleNow(sendResponse: (response: WrangleNowResponse) => void) {
+  try {
+    // The message can be what starts the service worker, before startup has loaded settings.
+    await Promise.all([
+      appWindows.init(),
+      newTabPages.init(),
+      settings.init(),
+      tabGroupTitles.init(),
+    ]);
+    sendResponse({ ok: true, result: await wrangleNow() });
+  } catch (error) {
+    console.log("[runtime.onMessage]: Failed to wrangle now", error);
+    sendResponse({ error: String(error), ok: false });
+  }
+}
+
 chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
   if (message === "reload") {
     console.warn("[runtime.onMessage]: Manual reload");
@@ -617,6 +640,9 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
   } else if (typeof message === "object" && message.type === "unwrangleTabs") {
     handleUnwrangleTabs(message.sessionTabs, sendResponse);
     // Keeps the message channel open until `sendResponse` is called asynchronously
+    return true;
+  } else if (typeof message === "object" && message.type === "wrangleNow") {
+    handleWrangleNow(sendResponse);
     return true;
   } else return false;
 });

@@ -9,21 +9,31 @@ export default function LastTabOption({ onSaveSetting }: Props) {
   const lastTabBehavior = useSetting("lastTabBehavior");
 
   return (
-    <div className="form-check form-switch mb-1">
-      <input
-        checked={lastTabBehavior === "newTab"}
-        className="form-check-input"
-        id="lastTabBehavior"
-        name="lastTabBehavior"
-        onChange={(event) =>
-          onSaveSetting("lastTabBehavior", event.target.checked ? "newTab" : "closeWindow")
-        }
-        role="switch"
-        type="checkbox"
-      />
-      <label className="form-check-label" htmlFor="lastTabBehavior">
-        {chrome.i18n.getMessage("options_option_lastTabBehavior_label")}
+    <>
+      <label className="form-label mt-2" htmlFor="lastTabBehavior">
+        <strong>{chrome.i18n.getMessage("options_option_lastTabBehavior_label")}</strong>
       </label>
-    </div>
+      <div className="row mb-1">
+        <div className="col-8">
+          <select
+            className="form-select"
+            id="lastTabBehavior"
+            name="lastTabBehavior"
+            onChange={(event) => {
+              if (event.target.value !== "closeWindow" && event.target.value !== "newTab") return;
+              onSaveSetting("lastTabBehavior", event.target.value);
+            }}
+            value={lastTabBehavior}
+          >
+            <option value="closeWindow">
+              {chrome.i18n.getMessage("options_option_lastTabBehavior_option_closeWindow")}
+            </option>
+            <option value="newTab">
+              {chrome.i18n.getMessage("options_option_lastTabBehavior_option_newTab")}
+            </option>
+          </select>
+        </div>
+      </div>
+    </>
   );
 }

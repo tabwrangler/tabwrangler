@@ -124,8 +124,15 @@ function removeTabs(tabIds: number[]) {
 // Tabs stay open, and `tabs.remove` stays pending, while a page asks the user whether to leave it. So
 // batches don't wait for removals, they only check windows one at a time and ignore closing tabs.
 // This state is per script context, so always wrangle from the background.
-const closingTabIds = new Set<number>();
+const closingStartedAt = new Map<number, number>();
+// Nothing reports that the user chose to stay on the page, so assume it of tabs still open by then.
+const CLOSING_TIMEOUT_MS = 60_000;
 let lastWindowCheck: Promise<void> = Promise.resolve();
+
+function isTabClosing(tab: chrome.tabs.Tab): boolean {
+  const startedAt = tab.id == null ? undefined : closingStartedAt.get(tab.id);
+  return startedAt != null && Date.now() - startedAt < CLOSING_TIMEOUT_MS;
+}
 
 /**
  * Removes the tabs. Before that, opens the New Tab page in each normal window that would lose all
@@ -137,16 +144,13 @@ async function removeTabsKeepingWindows(
 ): Promise<void> {
   await previousWindowCheck;
   const tabIds = tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id]));
-  tabIds.forEach((tabId) => closingTabIds.add(tabId));
+  tabIds.forEach((tabId) => closingStartedAt.set(tabId, Date.now()));
   const windowIds = new Set(tabs.map((tab) => tab.windowId));
   await Promise.all(
     Array.from(windowIds, async (windowId) => {
       try {
         const windowTabs = await chrome.tabs.query({ windowId, windowType: "normal" });
-        if (
-          windowTabs.length > 0 &&
-          windowTabs.every((tab) => tab.id != null && closingTabIds.has(tab.id))
-        ) {
+        if (windowTabs.length > 0 && windowTabs.every(isTabClosing)) {
           // Chrome focuses the window if the new tab is active. Closing the other tabs activates it.
           const newTab = await chrome.tabs.create({ active: false, windowId });
           if (newTab.id != null) await newTabPages.add(newTab.id);
@@ -161,7 +165,7 @@ async function removeTabsKeepingWindows(
     try {
       await chrome.tabs.remove(tabId);
     } finally {
-      closingTabIds.delete(tabId);
+      closingStartedAt.delete(tabId);
     }
   });
 }

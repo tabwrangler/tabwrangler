@@ -346,6 +346,49 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
     await waitFor(() => expect(windowTabIds(1)).toEqual([1, 100]));
   });
 
+  test("opens no New Tab page when the user chose to stay on a tab closed before", async () => {
+    vi.useFakeTimers();
+    try {
+      mockSettings("newTab");
+      const [tab1, tab2, tab3] = openTabs;
+      const { remove } = chrome.tabs;
+      chrome.tabs.remove = vi.fn((tabId: number) =>
+        tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+      ) as unknown as typeof chrome.tabs.remove;
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await wrangleTabsAndPersist([tab2, tab3]);
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(windowTabIds(1)).toEqual([1]);
+      expect(chrome.tabs.create).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("keeps windows open when a tab the user stayed on asks again", async () => {
+    vi.useFakeTimers();
+    try {
+      mockSettings("newTab");
+      const [tab1, tab2, tab3] = openTabs;
+      const { remove } = chrome.tabs;
+      chrome.tabs.remove = vi.fn((tabId: number) =>
+        tabId === 1 ? new Promise<void>(() => {}) : remove(tabId),
+      ) as unknown as typeof chrome.tabs.remove;
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(55_000);
+      await wrangleTabsAndPersist([tab1]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await wrangleTabsAndPersist([tab2, tab3]);
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(windowTabIds(1)).toEqual([1, 100]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("closes the last tab of a popup window", async () => {
     mockSettings("newTab");
     await wrangleTabsAndPersist([openTabs[3]]);

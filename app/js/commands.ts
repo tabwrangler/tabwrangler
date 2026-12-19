@@ -32,6 +32,7 @@ export async function wrangleNow(): Promise<{
   const tabRules = settings.get("tabRules");
   const tabsToWrangle = findTabsToWrangleNow(tabTimes, tabs, activeTab?.id, {
     lockedIds: settings.get("lockedIds"),
+    lastTabBehavior: settings.get("lastTabBehavior"),
     lockedWindowIds: settings.get("lockedWindowIds"),
     minTabs: settings.get("minTabs"),
     minTabsStrategy: settings.get("minTabsStrategy"),

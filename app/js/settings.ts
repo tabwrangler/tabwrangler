@@ -20,6 +20,7 @@ export type LockTabSortOrderOption =
   | "reverseChrono"
   | "reverseTabOrder"
   | "tabOrder";
+export type LastTabBehaviorOption = "closeWindow" | "newTab";
 export type MinTabsStrategyOption = "allWindows" | "givenWindow";
 export type SettingsSchemaWrangleOption = "exactURLMatch" | "hostnameAndTitleMatch" | "withDupes";
 
@@ -30,6 +31,7 @@ export interface SettingsSchema {
   debounceOnActivated: boolean;
   filterAudio: boolean;
   filterGroupedTabs: boolean;
+  lastTabBehavior: LastTabBehaviorOption;
   lockedIds: number[];
   lockedWindowIds: number[];
   lockTabSortOrder: LockTabSortOrderOption | null;
@@ -67,6 +69,11 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
 
   // Superseded by `tabRules`; read only to migrate.
   filterGroupedTabs: false,
+
+  // What Tab Wrangler does when it would close all tabs of a window:
+  // * "closeWindow" (default) - close them all, and the window closes
+  // * "newTab" - keep one tab and go to the New Tab page in it
+  lastTabBehavior: "closeWindow",
 
   // An array of tabids which have been explicitly locked by the user.
   lockedIds: defaultLockedIds,
@@ -156,6 +163,10 @@ const LOCK_TAB_SORT_ORDERS: readonly unknown[] = [
   "reverseTabOrder",
   "tabOrder",
 ] satisfies LockTabSortOrderOption[];
+const LAST_TAB_BEHAVIORS: readonly unknown[] = [
+  "closeWindow",
+  "newTab",
+] satisfies LastTabBehaviorOption[];
 const MIN_TABS_STRATEGIES: readonly unknown[] = [
   "allWindows",
   "givenWindow",
@@ -193,6 +204,7 @@ const PORTABLE_SETTING_CHECKS: {
   debounceOnActivated: isBoolean,
   filterAudio: null,
   filterGroupedTabs: null,
+  lastTabBehavior: (value) => LAST_TAB_BEHAVIORS.includes(value),
   lockedIds: null,
   lockedWindowIds: null,
   lockTabSortOrder: (value) => value === null || LOCK_TAB_SORT_ORDERS.includes(value),

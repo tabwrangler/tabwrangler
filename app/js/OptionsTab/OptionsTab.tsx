@@ -8,7 +8,6 @@ import settings, { type SettingsSchema } from "../settings";
 import { useRef, useState } from "react";
 import ActiveHours from "./ActiveHours";
 import Button from "react-bootstrap/Button";
-import ButtonGroup from "react-bootstrap/ButtonGroup";
 import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
 import ImportConfirm from "./ImportConfirm";
@@ -194,44 +193,34 @@ export default function OptionsTab() {
     <>
       <div className="tab-pane active" key={formsKey}>
         <form>
-          <label className="form-label">
+          <div className="form-label" id="theme-label">
             <strong>{chrome.i18n.getMessage("options_option_theme_label")}</strong>
-          </label>
-          <div className="mb-2">
-            <ButtonGroup>
-              <Button
-                active={theme == null || theme === "system"}
-                type="button"
-                variant={theme == null || theme === "system" ? "secondary" : "outline-secondary"}
+          </div>
+          <div
+            aria-labelledby="theme-label"
+            className="nav nav-pills nav-segmented mb-2"
+            role="group"
+          >
+            {(
+              [
+                { icon: null, value: "system" },
+                { icon: "fa-sun", value: "light" },
+                { icon: "fa-moon", value: "dark" },
+              ] as const
+            ).map(({ icon, value }) => (
+              <button
+                aria-pressed={theme === value}
+                className={cx("nav-link", { active: theme === value })}
+                key={value}
                 onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "system" });
+                  persistSettingMutation.mutate({ key: "theme", value });
                 }}
-              >
-                {chrome.i18n.getMessage("options_option_theme_system")}
-              </Button>
-              <Button
-                active={theme === "light"}
                 type="button"
-                variant={theme === "light" ? "secondary" : "outline-secondary"}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "light" });
-                }}
               >
-                <i className="fas fa-sun me-1" />
-                {chrome.i18n.getMessage("options_option_theme_light")}
-              </Button>
-              <Button
-                active={theme === "dark"}
-                type="button"
-                variant={theme === "dark" ? "secondary" : "outline-secondary"}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "dark" });
-                }}
-              >
-                <i className="fas fa-moon me-1" />
-                {chrome.i18n.getMessage("options_option_theme_dark")}
-              </Button>
-            </ButtonGroup>
+                {icon != null && <i className={`fas ${icon} me-1`} />}
+                {chrome.i18n.getMessage(`options_option_theme_${value}`)}
+              </button>
+            ))}
           </div>
           <div className="form-check form-switch mb-3">
             <input

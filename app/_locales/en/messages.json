@@ -455,24 +455,24 @@
     "message": "When browser is idle"
   },
   "options_option_pauseWhen_browserIdle_help": {
-    "description": "Explains the 'When browser is idle' choice. 'Also' refers to the 'When computer is idle' choice, which this one includes",
-    "message": "Timers also stop while no browser window with tabs is in front, like while you use another application or a web app installed from the browser. They pick up where they left off."
+    "description": "Shown below the 'When browser is idle' choice",
+    "message": "Timers will pause often — shortly after you stop interacting with this browser."
   },
   "options_option_pauseWhen_computerIdle": {
     "description": "Choice for when tab timers stop counting down by themselves: while the computer is idle (no keyboard or mouse input in any application for 1 minute, or the screen is locked)",
     "message": "When computer is idle"
   },
   "options_option_pauseWhen_computerIdle_help": {
-    "description": "Explains the 'When computer is idle' choice",
-    "message": "Timers stop after 1 minute without keyboard or mouse input, and while the screen is locked."
+    "description": "Shown below the 'When computer is idle' choice",
+    "message": "Timers will pause occasionally — shortly after you stop interacting this your computer."
   },
   "options_option_pauseWhen_label": {
     "description": "Label preceding a button group for choosing when tab timers stop counting down by themselves. The choices are 'Off', 'When computer is idle' and 'When browser is idle'",
-    "message": "Pause tab timers"
+    "message": "Auto-pause tab timers"
   },
   "options_option_pauseWhen_off": {
     "description": "Choice for when tab timers stop counting down by themselves: never",
-    "message": "Off"
+    "message": "Never"
   },
   "options_option_rememberTabs_label": {
     "description": "Label preceeding input for number of tabs to remember",

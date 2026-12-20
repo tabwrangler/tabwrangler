@@ -1,7 +1,6 @@
-import Button from "react-bootstrap/Button";
-import ButtonGroup from "react-bootstrap/ButtonGroup";
 import { IDLE_PERMISSIONS } from "../constants";
 import type { SettingsSchema } from "../settings";
+import cx from "classnames";
 import useIdlePermissionQuery from "../api/useIdlePermissionQuery";
 import useSetting from "../useSetting";
 
@@ -38,6 +37,8 @@ export default function PauseWhenOption({
       ? "computerIdle"
       : "off";
 
+  const help = LEVELS.find((level) => level.value === selected)?.help;
+
   async function select(pauseWhen: PauseWhen) {
     if (pauseWhen === "off") {
       onSaveSetting("pauseWhenInBackground", false);
@@ -57,25 +58,24 @@ export default function PauseWhenOption({
   return (
     <div className="mb-1 mt-2">
       <div className="mb-1" id="pauseWhen-label">
-        {chrome.i18n.getMessage("options_option_pauseWhen_label")}
+        <strong>{chrome.i18n.getMessage("options_option_pauseWhen_label")}:</strong>
       </div>
-      <ButtonGroup aria-labelledby="pauseWhen-label" size="sm">
+      <div aria-labelledby="pauseWhen-label" className="nav nav-pills nav-segmented" role="group">
         {LEVELS.map((level) => (
-          <Button
-            active={selected === level.value}
+          <button
             aria-pressed={selected === level.value}
+            className={cx("nav-link", { active: selected === level.value })}
             key={level.value}
             onClick={() => {
               select(level.value);
             }}
             type="button"
-            variant={selected === level.value ? "secondary" : "outline-secondary"}
           >
             {level.label}
-          </Button>
+          </button>
         ))}
-      </ButtonGroup>
-      <div className="form-text">{LEVELS.find((level) => level.value === selected)?.help}</div>
+      </div>
+      {help != null && <div className="form-text">{help}</div>}
     </div>
   );
 }

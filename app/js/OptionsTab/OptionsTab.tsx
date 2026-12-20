@@ -249,8 +249,22 @@ export default function OptionsTab() {
           </div>
         </form>
         <TabRules onSaveSetting={saveSetting} />
+        <div className="form-check form-switch mb-1 mt-3">
+          <input
+            className="form-check-input"
+            defaultChecked={settings.get("debounceOnActivated")}
+            id="debounceOnActivated"
+            name="debounceOnActivated"
+            onChange={handleSettingsChange}
+            role="switch"
+            type="checkbox"
+          />
+          <label className="form-check-label" htmlFor="debounceOnActivated">
+            {chrome.i18n.getMessage("options_option_debounceOnActivated_label")}
+          </label>
+        </div>
         <form>
-          <label className="form-label mt-3" htmlFor="minTabs">
+          <label className="form-label mt-2" htmlFor="minTabs">
             <strong>{chrome.i18n.getMessage("options_option_minTabs_label")}</strong>
           </label>
           <div className="row align-items-center mb-1">
@@ -292,20 +306,6 @@ export default function OptionsTab() {
             </div>
           </div>
           <LastTabOption onSaveSetting={saveSetting} />
-          <div className="form-check form-switch mb-1 mt-2">
-            <input
-              className="form-check-input"
-              defaultChecked={settings.get("debounceOnActivated")}
-              id="debounceOnActivated"
-              name="debounceOnActivated"
-              onChange={handleSettingsChange}
-              role="switch"
-              type="checkbox"
-            />
-            <label className="form-check-label" htmlFor="debounceOnActivated">
-              {chrome.i18n.getMessage("options_option_debounceOnActivated_label")}
-            </label>
-          </div>
           <PauseWhenOption onSaveSetting={saveSetting} />
         </form>
         <ActiveHours onSaveSetting={saveSetting} />

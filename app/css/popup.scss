@@ -70,6 +70,37 @@ body {
     calc(var(--#{$prefix}badge-padding-x) - var(--#{$prefix}border-width));
 }
 
+/**
+ * Segmented control: `.nav-pills` on a shared track, for choosing one of a few options.
+ */
+.nav-segmented {
+  --#{$prefix}nav-link-color: var(--#{$prefix}body-color);
+  --#{$prefix}nav-link-hover-color: var(--#{$prefix}emphasis-color);
+  --#{$prefix}nav-link-padding-x: 0.75rem;
+  --#{$prefix}nav-link-padding-y: 0.1875rem;
+  --#{$prefix}nav-pills-link-active-bg: var(--#{$prefix}body-bg);
+  --#{$prefix}nav-pills-link-active-color: var(--#{$prefix}emphasis-color);
+  background-color: var(--#{$prefix}secondary-bg);
+  border-radius: var(--#{$prefix}border-radius);
+  display: inline-flex;
+
+  .nav-link {
+    border: var(--#{$prefix}border-width) solid transparent;
+    min-width: 6rem;
+  }
+
+  .nav-link.active {
+    border-color: var(--#{$prefix}border-color);
+  }
+}
+
+@include color-mode(dark) {
+  .nav-segmented {
+    --#{$prefix}nav-pills-link-active-bg: var(--#{$prefix}secondary-bg);
+    background-color: var(--#{$prefix}tertiary-bg);
+  }
+}
+
 .alert-sticky {
   position: fixed;
   left: 10px;

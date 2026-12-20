@@ -36,7 +36,7 @@ describe("PauseWhenOption", () => {
     expect(pressed()).toEqual(["options_option_pauseWhen_off"]);
   });
 
-  test("shows the level in effect and what it does", () => {
+  test("shows the level in effect and how often it pauses", () => {
     mockState.hasIdlePermission = true;
     mockState.settings.pauseWhenIdle = true;
     const { rerender } = render(<PauseWhenOption onSaveSetting={vi.fn()} />);

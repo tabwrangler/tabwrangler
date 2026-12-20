@@ -334,10 +334,6 @@
     "description": "Input title for minimum number of tabs",
     "message": "Тут має бути число, більше або рівне 0"
   },
-  "options_option_pauseWhenIdle_label": {
-    "description": "Label for checkbox to stop tab timers from counting down while the browser reports it is idle (no keyboard or mouse input for 1 minute, or the screen is locked)",
-    "message": "Призупиняти відлік часу на вкладках, коли браузер перебуває в режимі очікування"
-  },
   "options_option_rememberTabs_label": {
     "description": "Label preceeding input for number of tabs to remember",
     "message": "Запам'ятовувати до:"

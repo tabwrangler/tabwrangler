@@ -12,6 +12,7 @@ import ButtonGroup from "react-bootstrap/ButtonGroup";
 import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
 import ImportConfirm from "./ImportConfirm";
+import LastTabOption from "./LastTabOption";
 import PauseWhenOption from "./PauseWhenOption";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
@@ -290,6 +291,7 @@ export default function OptionsTab() {
               </div>
             </div>
           </div>
+          <LastTabOption onSaveSetting={saveSetting} />
           <div className="form-check form-switch mb-1 mt-2">
             <input
               className="form-check-input"

@@ -334,10 +334,6 @@
     "description": "Input title for minimum number of tabs",
     "message": "Deve essere un numero maggiore o uguale a 0"
   },
-  "options_option_pauseWhenIdle_label": {
-    "description": "Label for checkbox to stop tab timers from counting down while the browser reports it is idle (no keyboard or mouse input for 1 minute, or the screen is locked)",
-    "message": "Metti in pausa i timer delle schede quando il browser è inattivo"
-  },
   "options_option_rememberTabs_label": {
     "description": "Label preceeding input for number of tabs to remember",
     "message": "Ricorda fino a:"

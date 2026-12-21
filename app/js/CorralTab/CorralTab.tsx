@@ -1,5 +1,5 @@
 import "./CorralTab.scss";
-import { Table, WindowScroller, WindowScrollerChildProps } from "react-virtualized";
+import { AutoSizer, Table, WindowScroller, WindowScrollerChildProps } from "react-virtualized";
 import { extractHostname, extractRootDomain, getRestorableGroupId, serializeTab } from "../util";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -629,47 +629,51 @@ export default function CorralTab() {
       </div>
 
       <div ref={tableContainerRef}>
-        <WindowScroller>
-          {({ height, isScrolling, onChildScroll, scrollTop }: WindowScrollerChildProps) => (
-            <Table
-              autoHeight
-              className="table table-hover"
-              headerHeight={0}
-              height={height}
-              isScrolling={isScrolling}
-              noRowsRenderer={renderNoRows}
-              onScroll={onChildScroll}
-              rowCount={closedTabs.length}
-              rowGetter={({ index: rowIndex }: { index: number }) => {
-                const { tab, index } = closedTabs[rowIndex];
-                const groupId = getRestorableGroupId(tab, browserStartedAt);
-                return {
-                  index,
-                  isFocused: rowIndex === focusedIndex,
-                  isSelected: selectedTabs.has(serializeTab(tab)),
-                  onOpenTab: handleOpenTab,
-                  onRemoveTab: handleRemoveTab,
-                  onToggleTab: handleToggleTab,
-                  // The Chrome extension API claims [`getRecentlyClosed`][0] always returns an
-                  // Array<chrome.sessions.Session>, but in at least one case a user is getting an
-                  // exception where `this.props.sessions` is null. Because it's safe to continue
-                  // without Sessions, do a null check and continue on unless a more thorough solution
-                  // is eventually found.
-                  //
-                  // See https://github.com/tabwrangler/tabwrangler/issues/275
-                  session: sessions?.find((session) => sessionFuzzyMatchesTab(session, tab)),
-                  tab,
-                  tabGroup: groupId == null ? undefined : tabGroupsById.get(groupId),
-                };
-              }}
-              rowHeight={TABLE_ROW_HEIGHT_PX}
-              rowRenderer={rowRenderer}
-              scrollTop={scrollTop}
-              tabIndex={null}
-              width={676}
-            />
+        <AutoSizer disableHeight>
+          {({ width }) => (
+            <WindowScroller>
+              {({ height, isScrolling, onChildScroll, scrollTop }: WindowScrollerChildProps) => (
+                <Table
+                  autoHeight
+                  className="table table-hover"
+                  headerHeight={0}
+                  height={height}
+                  isScrolling={isScrolling}
+                  noRowsRenderer={renderNoRows}
+                  onScroll={onChildScroll}
+                  rowCount={closedTabs.length}
+                  rowGetter={({ index: rowIndex }: { index: number }) => {
+                    const { tab, index } = closedTabs[rowIndex];
+                    const groupId = getRestorableGroupId(tab, browserStartedAt);
+                    return {
+                      index,
+                      isFocused: rowIndex === focusedIndex,
+                      isSelected: selectedTabs.has(serializeTab(tab)),
+                      onOpenTab: handleOpenTab,
+                      onRemoveTab: handleRemoveTab,
+                      onToggleTab: handleToggleTab,
+                      // The Chrome extension API claims [`getRecentlyClosed`][0] always returns an
+                      // Array<chrome.sessions.Session>, but in at least one case a user is getting an
+                      // exception where `this.props.sessions` is null. Because it's safe to continue
+                      // without Sessions, do a null check and continue on unless a more thorough solution
+                      // is eventually found.
+                      //
+                      // See https://github.com/tabwrangler/tabwrangler/issues/275
+                      session: sessions?.find((session) => sessionFuzzyMatchesTab(session, tab)),
+                      tab,
+                      tabGroup: groupId == null ? undefined : tabGroupsById.get(groupId),
+                    };
+                  }}
+                  rowHeight={TABLE_ROW_HEIGHT_PX}
+                  rowRenderer={rowRenderer}
+                  scrollTop={scrollTop}
+                  tabIndex={null}
+                  width={width}
+                />
+              )}
+            </WindowScroller>
           )}
-        </WindowScroller>
+        </AutoSizer>
       </div>
     </div>
   );

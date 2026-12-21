@@ -13,6 +13,8 @@ import FileSaver from "file-saver";
 import ImportConfirm from "./ImportConfirm";
 import LastTabOption from "./LastTabOption";
 import PauseWhenOption from "./PauseWhenOption";
+import ResetTimerOption from "./ResetTimerOption";
+import SegmentedControl from "./SegmentedControl";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
 import Toast from "react-bootstrap/Toast";
@@ -196,32 +198,29 @@ export default function OptionsTab() {
           <div className="form-label" id="theme-label">
             <strong>{chrome.i18n.getMessage("options_option_theme_label")}</strong>
           </div>
-          <div
+          <SegmentedControl
             aria-labelledby="theme-label"
-            className="nav nav-pills nav-segmented mb-2"
-            role="group"
-          >
-            {(
+            className="mb-2"
+            onChange={(value) => {
+              persistSettingMutation.mutate({ key: "theme", value });
+            }}
+            options={(
               [
                 { icon: null, value: "system" },
                 { icon: "fa-sun", value: "light" },
                 { icon: "fa-moon", value: "dark" },
               ] as const
-            ).map(({ icon, value }) => (
-              <button
-                aria-pressed={theme === value}
-                className={cx("nav-link", { active: theme === value })}
-                key={value}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value });
-                }}
-                type="button"
-              >
-                {icon != null && <i className={`fas ${icon} me-1`} />}
-                {chrome.i18n.getMessage(`options_option_theme_${value}`)}
-              </button>
-            ))}
-          </div>
+            ).map(({ icon, value }) => ({
+              label: (
+                <>
+                  {icon != null && <i className={`fas ${icon} me-1`} />}
+                  {chrome.i18n.getMessage(`options_option_theme_${value}`)}
+                </>
+              ),
+              value,
+            }))}
+            value={theme}
+          />
           <div className="form-check form-switch mb-3">
             <input
               className="form-check-input"
@@ -238,20 +237,7 @@ export default function OptionsTab() {
           </div>
         </form>
         <TabRules onSaveSetting={saveSetting} />
-        <div className="form-check form-switch mb-1 mt-3">
-          <input
-            className="form-check-input"
-            defaultChecked={settings.get("debounceOnActivated")}
-            id="debounceOnActivated"
-            name="debounceOnActivated"
-            onChange={handleSettingsChange}
-            role="switch"
-            type="checkbox"
-          />
-          <label className="form-check-label" htmlFor="debounceOnActivated">
-            {chrome.i18n.getMessage("options_option_debounceOnActivated_label")}
-          </label>
-        </div>
+        <ResetTimerOption onSaveSetting={saveSetting} />
         <form>
           <label className="form-label mt-2" htmlFor="minTabs">
             <strong>{chrome.i18n.getMessage("options_option_minTabs_label")}</strong>

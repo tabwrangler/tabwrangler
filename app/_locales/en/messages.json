@@ -414,10 +414,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "Create a \"Tab Wrangler\" context menu item"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "Reset a tab's timer only after it is active for 1 second"
-  },
   "options_option_lastTabBehavior_label": {
     "description": "Label preceding the menu that sets what happens when Tab Wrangler closes the last tab of a window",
     "message": "When the last tab in a window is auto-closed:"
@@ -497,6 +493,18 @@
   "options_option_rememberTabs_validNumber": {
     "description": "Validation error when input is empty",
     "message": "Enter a valid number."
+  },
+  "options_option_resetTimer_afterOneSecond": {
+    "description": "Choice for when a tab's timer resets after the tab becomes active: once it has been active for 1 second",
+    "message": "After 1 second"
+  },
+  "options_option_resetTimer_immediately": {
+    "description": "Choice for when a tab's timer resets after the tab becomes active: right away",
+    "message": "Immediately"
+  },
+  "options_option_resetTimer_label": {
+    "description": "Label preceding a button group for choosing when a tab's timer resets after the tab becomes active. The choices are 'Immediately' and 'After 1 second'",
+    "message": "After a tab becomes active, reset its timer:"
   },
   "options_option_saveSortOrder": {
     "description": "Label for toggling saving sort order in Corral and Lock Tabs",

@@ -7,6 +7,9 @@ import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vi
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import TabRules from "./TabRules";
 
+const mockTabs = vi.hoisted(() => ({ data: [] as chrome.tabs.Tab[] | undefined }));
+vi.mock("../api/useTabsQuery", () => ({ default: () => mockTabs }));
+
 const mockSettings: Record<string, unknown> = vi.hoisted(() => ({}));
 vi.mock("../useSetting", () => ({
   default: (key: string) => mockSettings[key],
@@ -17,6 +20,7 @@ vi.mock("../settings", () => ({
 }));
 
 beforeEach(() => {
+  mockTabs.data = [];
   const tabRules = buildTabRulesFromLegacySettings({
     filterAudio: true,
     filterGroupedTabs: false,
@@ -739,5 +743,62 @@ describe("TabRules", () => {
     expect(screen.queryByText("options_tabRules_else")).toBeNull();
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
     expect(screen.getByText("options_tabRules_else")).toBeTruthy();
+  });
+});
+
+describe("rule counts", () => {
+  function counts(container: HTMLElement) {
+    return Array.from(container.querySelectorAll(".tab-rule-count"), (el) =>
+      el.getAttribute("aria-label"),
+    );
+  }
+
+  beforeEach(() => {
+    Object.assign(chrome.i18n, {
+      getMessage: (key: string, args?: string[]) =>
+        key === "options_tabRules_countOne" || key === "options_tabRules_countMany"
+          ? `${args?.[0]} tabs`
+          : key,
+    });
+    mockTabs.data = [
+      { url: "about:example", audible: true },
+      { url: "https://example.com", audible: true },
+      { url: "https://other.com", audible: true },
+      { url: "https://other.com", audible: false },
+    ] as chrome.tabs.Tab[];
+  });
+
+  test("counts only the first matching rule and the fallback, and refreshes with tabs", () => {
+    const { container, rerender } = render(<TabRules onSaveSetting={vi.fn()} />);
+    expect(counts(container)).toEqual(["1 tabs", "0 tabs", "1 tabs", "1 tabs", "1 tabs"]);
+    mockTabs.data = [];
+    rerender(<TabRules onSaveSetting={vi.fn()} />);
+    expect(counts(container)).toEqual(Array(5).fill("0 tabs"));
+  });
+
+  test("previews edits after earlier saved rules without changing other saved counts", () => {
+    const onSaveSetting = vi.fn();
+    const { container, rerender } = render(<TabRules onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getAllByLabelText("options_tabRules_edit")[2]);
+    fireEvent.change(screen.getByDisplayValue("example"), { target: { value: "other" } });
+    expect(counts(container)).toEqual(["1 tabs", "0 tabs", "2 tabs", "1 tabs", "1 tabs"]);
+    fireEvent.change(screen.getByDisplayValue("other"), { target: { value: "about:" } });
+    expect(counts(container)[2]).toBe("0 tabs");
+    fireEvent.change(screen.getByDisplayValue("about:"), { target: { value: "other" } });
+    fireEvent.click(screen.getByText("options_save"));
+    mockSettings.tabRules = lastSavedTabRules(onSaveSetting);
+    rerender(<TabRules onSaveSetting={onSaveSetting} />);
+    expect(counts(container)).toEqual(["1 tabs", "0 tabs", "2 tabs", "1 tabs", "0 tabs"]);
+  });
+
+  test("new rule previews leave saved counts intact, including while editing Else", () => {
+    const { container } = render(<TabRules onSaveSetting={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
+    fireEvent.click(screen.getByText("options_tabRules_addRule"));
+    expect(counts(container)[0]).toBe("—");
+    fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
+      target: { value: "example" },
+    });
+    expect(counts(container)).toEqual(["2 tabs", "1 tabs", "0 tabs", "1 tabs", "1 tabs", "1 tabs"]);
   });
 });

@@ -35,7 +35,16 @@ const COMMON_CONFIG = {
       },
       {
         test: /\.s?css$/,
-        use: [MiniCssExtractPlugin.loader, "css-loader", "sass-loader"],
+        use: [
+          MiniCssExtractPlugin.loader,
+          "css-loader",
+          {
+            loader: "sass-loader",
+            // Extracted styles are concatenated. A BOM in the middle of the bundle
+            // corrupts the following selector when CSS is minified (including .fas).
+            options: { sassOptions: { charset: false } },
+          },
+        ],
       },
       {
         test: /\.woff2?$/i,

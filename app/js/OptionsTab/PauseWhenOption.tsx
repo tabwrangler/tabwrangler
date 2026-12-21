@@ -1,6 +1,6 @@
 import { IDLE_PERMISSIONS } from "../constants";
+import SegmentedControl from "./SegmentedControl";
 import type { SettingsSchema } from "../settings";
-import cx from "classnames";
 import useIdlePermissionQuery from "../api/useIdlePermissionQuery";
 import useSetting from "../useSetting";
 
@@ -60,21 +60,14 @@ export default function PauseWhenOption({
       <div className="mb-1" id="pauseWhen-label">
         <strong>{chrome.i18n.getMessage("options_option_pauseWhen_label")}:</strong>
       </div>
-      <div aria-labelledby="pauseWhen-label" className="nav nav-pills nav-segmented" role="group">
-        {LEVELS.map((level) => (
-          <button
-            aria-pressed={selected === level.value}
-            className={cx("nav-link", { active: selected === level.value })}
-            key={level.value}
-            onClick={() => {
-              select(level.value);
-            }}
-            type="button"
-          >
-            {level.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        aria-labelledby="pauseWhen-label"
+        onChange={(value) => {
+          select(value);
+        }}
+        options={LEVELS}
+        value={selected}
+      />
       {help != null && <div className="form-text">{help}</div>}
     </div>
   );

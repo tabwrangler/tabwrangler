@@ -1,5 +1,5 @@
+import SegmentedControl from "./SegmentedControl";
 import type { SettingsSchema } from "../settings";
-import cx from "classnames";
 import useSetting from "../useSetting";
 
 export default function ResetTimerOption({
@@ -20,21 +20,14 @@ export default function ResetTimerOption({
       <div className="mb-1" id="resetTimer-label">
         <strong>{chrome.i18n.getMessage("options_option_resetTimer_label")}</strong>
       </div>
-      <div aria-labelledby="resetTimer-label" className="nav nav-pills nav-segmented" role="group">
-        {CHOICES.map((choice) => (
-          <button
-            aria-pressed={debounceOnActivated === choice.value}
-            className={cx("nav-link", { active: debounceOnActivated === choice.value })}
-            key={String(choice.value)}
-            onClick={() => {
-              onSaveSetting("debounceOnActivated", choice.value);
-            }}
-            type="button"
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        aria-labelledby="resetTimer-label"
+        onChange={(value) => {
+          onSaveSetting("debounceOnActivated", value);
+        }}
+        options={CHOICES}
+        value={debounceOnActivated}
+      />
     </div>
   );
 }

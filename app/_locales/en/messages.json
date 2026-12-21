@@ -1189,5 +1189,31 @@
   "tabLock_lockedReason_else": {
     "description": "Tooltip for a tab that is locked because it matches no other Tab Rule and the final \"Else\" rule locks tabs",
     "message": "Matches 'ELSE' rule"
+  },
+  "options_tabRules_countOne": {
+    "description": "Number of current tabs handled by this rule, singular.",
+    "message": "$COUNT$ tab",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_tabRules_countMany": {
+    "description": "Number of current tabs handled by this rule, including zero.",
+    "message": "$COUNT$ tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_tabRules_countDescription": {
+    "description": "Tooltip explaining saved rule tab counts.",
+    "message": "Current number of tabs that match this rule."
+  },
+  "options_tabRules_countPreview": {
+    "description": "Tooltip explaining the live count while editing a rule.",
+    "message": "Number of tabs that would match this rule."
   }
 }

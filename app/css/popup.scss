@@ -87,10 +87,28 @@ body {
   .nav-link {
     border: var(--#{$prefix}border-width) solid transparent;
     min-width: 6rem;
+    position: relative;
   }
 
   .nav-link.active {
     border-color: var(--#{$prefix}border-color);
+  }
+
+  // Separator between two options that aren't selected
+  .nav-link + .nav-link::before {
+    background-color: var(--#{$prefix}border-color-translucent);
+    bottom: 25%;
+    content: "";
+    left: calc(-1 * var(--#{$prefix}border-width));
+    pointer-events: none;
+    position: absolute;
+    top: 25%;
+    width: var(--#{$prefix}border-width);
+  }
+
+  .nav-link.active::before,
+  .nav-link.active + .nav-link::before {
+    display: none;
   }
 }
 
@@ -332,6 +350,22 @@ $tab-rule-join-line: var(--#{$prefix}border-width) dashed var(--#{$prefix}tertia
   min-width: $tab-rule-then-width;
 }
 
+.tab-rule-count {
+  background: var(--bs-tertiary-bg);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.5rem;
+
+  .bg-body-tertiary > .tab-rule-controls > &:not(.tab-rule-count-empty) {
+    background: var(--bs-secondary-bg);
+  }
+
+  &.tab-rule-count-empty {
+    background: transparent;
+    opacity: 0.65;
+  }
+}
+
 .tab-rule-controls {
   align-items: center;
   display: flex;
@@ -340,6 +374,21 @@ $tab-rule-join-line: var(--#{$prefix}border-width) dashed var(--#{$prefix}tertia
   justify-content: flex-end;
   min-height: $tab-rule-line-height;
   min-width: 7rem;
+
+  > .tab-rule-count {
+    margin-right: map-get($spacers, 1);
+  }
+}
+
+.tab-rule-controls-editing {
+  display: grid;
+  grid-template-columns: auto auto;
+
+  > .tab-rule-count-preview {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-right: 0;
+  }
 }
 
 /**

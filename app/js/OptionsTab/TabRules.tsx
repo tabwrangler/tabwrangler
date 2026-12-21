@@ -1,3 +1,4 @@
+import { ButtonGroup, OverlayTrigger, Tooltip } from "react-bootstrap";
 import {
   DEFAULT_STALE_AFTER_SECONDS,
   type RuleOutcome,
@@ -5,17 +6,19 @@ import {
   type TabRule,
   type TabRulesConfig,
   findElseRule,
+  findMatchingRule,
   generateRuleId,
 } from "../tabRules";
 import { findLastIndex, isEqual, xorWith } from "lodash-es";
 import settings, { type SettingsSchema } from "../settings";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Button from "react-bootstrap/Button";
-import { ButtonGroup } from "react-bootstrap";
 import cx from "classnames";
 import { prefersReducedMotion } from "../util";
+import tabGroupTitles from "../tabGroupTitles";
 import useDraftInput from "../useDraftInput";
 import useSetting from "../useSetting";
+import useTabsQuery from "../api/useTabsQuery";
 
 type SaveSetting = <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
 
@@ -54,6 +57,41 @@ interface DraftErrors {
 
 export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting }) {
   const tabRules = useSetting("tabRules");
+  const { data: tabs } = useTabsQuery();
+  useSyncExternalStore(
+    (listener) => tabGroupTitles.subscribe(listener),
+    () => tabGroupTitles.getVersion(),
+  );
+
+  // Saved counts always use persisted rules, never the draft or drag preview.
+  const counts = new Map<string, number>();
+  let unmatchedCount = 0;
+  for (const tab of tabs ?? []) {
+    const rule = findMatchingRule(tab, tabRules);
+    if (rule == null) unmatchedCount += 1;
+    else counts.set(rule.id, (counts.get(rule.id) ?? 0) + 1);
+  }
+
+  function savedCount(id?: string) {
+    return tabs == null ? null : id == null ? unmatchedCount : counts.get(id) ?? 0;
+  }
+
+  function previewCount(draft: Draft, id?: string) {
+    if (tabs == null || draft.conditions.some((c) => hasTextValue(c.type) && c.value === ""))
+      return null;
+    const preview = { id: "draft", ...draftToFields(draft) };
+    const preceding =
+      id == null
+        ? []
+        : tabRules.rules.slice(
+            0,
+            tabRules.rules.findIndex((r) => r.id === id),
+          );
+    return tabs.filter(
+      (tab) => findMatchingRule(tab, { ...tabRules, rules: [...preceding, preview] }) === preview,
+    ).length;
+  }
+
   const savedRules = useMemo(() => getListedRules(tabRules), [tabRules]);
   const ruleIds = useMemo(() => savedRules.map((rule) => rule.id), [savedRules]);
   const [isAdding, setIsAdding] = useState(false);
@@ -367,6 +405,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                 conditionLabel={conditionLabel(0)}
                 draft={newDraft}
                 errors={isAdding ? newDraftErrors : null}
+                count={previewCount(newDraft)}
                 id="rule-add"
                 onCancel={cancelAddRule}
                 onChange={setNewDraft}
@@ -403,6 +442,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                     conditionLabel={conditionLabel(index + firstRuleIndex)}
                     draft={editing.draft}
                     errors={editing.savingFrom == null ? editErrors : null}
+                    count={previewCount(editing.draft, rule.id)}
                     id="rule-edit"
                     onCancel={() => {
                       setEditing(null);
@@ -422,6 +462,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                       <RuleConditions rule={rule} />
                     </RuleLine>
                     <div className="tab-rule-controls">
+                      <RuleCount count={savedCount(rule.id)} />
                       <ButtonGroup>
                         <Button
                           aria-label={chrome.i18n.getMessage("options_tabRules_edit")}
@@ -519,7 +560,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                     readOnly={elseEditing.savingFrom != null}
                   />
                 </RuleClause>
-                <div className="tab-rule-controls">
+                <div className="tab-rule-controls tab-rule-controls-editing">
                   <Button
                     onClick={() => {
                       setElseEditing(null);
@@ -538,6 +579,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                   >
                     {chrome.i18n.getMessage("options_save")}
                   </Button>
+                  <RuleCount count={savedCount(elseRule?.id)} preview />
                 </div>
               </form>
             </li>
@@ -547,6 +589,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
                 <RuleOutcomeText outcome={elseOutcome} />
               </RuleClause>
               <div className="tab-rule-controls">
+                <RuleCount count={savedCount(elseRule?.id)} />
                 <Button
                   aria-label={chrome.i18n.getMessage("options_tabRules_editElse")}
                   onClick={() => {
@@ -564,6 +607,42 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
         </ul>
       </div>
     </>
+  );
+}
+
+function RuleCount({ count, preview = false }: { count: number | null; preview?: boolean }) {
+  const tooltipId = useId();
+  const formattedCount = (count ?? 0).toLocaleString();
+  const label = chrome.i18n.getMessage(
+    count === 1 ? "options_tabRules_countOne" : "options_tabRules_countMany",
+    [formattedCount],
+  );
+  return (
+    <OverlayTrigger
+      delay={0}
+      overlay={
+        <Tooltip id={tooltipId}>
+          {chrome.i18n.getMessage(
+            preview ? "options_tabRules_countPreview" : "options_tabRules_countDescription",
+          )}
+        </Tooltip>
+      }
+      placement="top"
+      transition={false}
+      trigger={["hover", "focus"]}
+    >
+      <span
+        aria-label={label}
+        aria-live={preview ? "polite" : undefined}
+        className={cx("tab-rule-count badge rounded-pill text-body-secondary", {
+          "tab-rule-count-empty": count === 0 || count == null,
+          "tab-rule-count-preview": preview,
+        })}
+        tabIndex={0}
+      >
+        {preview ? label : formattedCount}
+      </span>
+    </OverlayTrigger>
   );
 }
 
@@ -666,6 +745,7 @@ function ConditionText({ condition }: { condition: TabCondition }) {
 // Shared by the new rule form and inline editing so both match a rule row's layout exactly.
 function RuleForm({
   canSave,
+  count,
   conditionLabel,
   draft,
   errors,
@@ -676,6 +756,7 @@ function RuleForm({
   readOnly,
 }: {
   canSave: boolean;
+  count: number | null;
   conditionLabel: string;
   draft: Draft;
   errors: DraftErrors | null;
@@ -839,13 +920,14 @@ function RuleForm({
           {errors?.rule != null && <div className="form-text text-danger mt-0">{errors.rule}</div>}
         </div>
       </RuleLine>
-      <div className="tab-rule-controls">
+      <div className="tab-rule-controls tab-rule-controls-editing">
         <Button onClick={onCancel} size="sm" type="button" variant="secondary">
           {chrome.i18n.getMessage("options_tabRules_cancel")}
         </Button>
         <Button disabled={!canSave} size="sm" type="submit" variant="primary">
           {chrome.i18n.getMessage("options_save")}
         </Button>
+        <RuleCount count={count} preview />
       </div>
     </form>
   );

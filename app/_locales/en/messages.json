@@ -460,7 +460,7 @@
   },
   "options_option_pauseWhen_computerIdle_help": {
     "description": "Shown below the 'When computer is idle' choice",
-    "message": "Timers will pause occasionally — shortly after you stop interacting this your computer."
+    "message": "Timers will pause occasionally — shortly after you stop interacting with this computer."
   },
   "options_option_pauseWhen_label": {
     "description": "Label preceding a button group for choosing when tab timers stop counting down by themselves. The choices are 'Off', 'When computer is idle' and 'When browser is idle'",

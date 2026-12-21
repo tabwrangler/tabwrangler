@@ -795,7 +795,7 @@ describe("rule counts", () => {
     const { container } = render(<TabRules onSaveSetting={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("options_tabRules_editElse"));
     fireEvent.click(screen.getByText("options_tabRules_addRule"));
-    expect(counts(container)[0]).toBe("—");
+    expect(counts(container)[0]).toBe("0 tabs");
     fireEvent.change(screen.getByLabelText("options_tabRules_condition_url"), {
       target: { value: "example" },
     });

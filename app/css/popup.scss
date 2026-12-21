@@ -87,10 +87,28 @@ body {
   .nav-link {
     border: var(--#{$prefix}border-width) solid transparent;
     min-width: 6rem;
+    position: relative;
   }
 
   .nav-link.active {
     border-color: var(--#{$prefix}border-color);
+  }
+
+  // Separator between two options that aren't selected
+  .nav-link + .nav-link::before {
+    background-color: var(--#{$prefix}border-color-translucent);
+    bottom: 25%;
+    content: "";
+    left: calc(-1 * var(--#{$prefix}border-width));
+    pointer-events: none;
+    position: absolute;
+    top: 25%;
+    width: var(--#{$prefix}border-width);
+  }
+
+  .nav-link.active::before,
+  .nav-link.active + .nav-link::before {
+    display: none;
   }
 }
 

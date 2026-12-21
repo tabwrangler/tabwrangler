@@ -1,5 +1,5 @@
 import { TabTimes, WrangleNowResult } from "./types";
-import { findTabsToWrangleNow, wrangleTabsAndPersist } from "./tabUtil";
+import { findTabsToWrangleNow, wrangleCandidates, wrangleTabsAndPersist } from "./tabUtil";
 import settings from "./settings";
 
 export async function lockUnlockActiveTab(): Promise<void> {
@@ -34,8 +34,7 @@ export async function wrangleNow(): Promise<WrangleNowResult> {
     minTabsStrategy: settings.get("minTabsStrategy"),
     tabRules,
   });
-  const savedTabs = await wrangleTabsAndPersist(tabsToWrangle, tabRules);
-  return { savedTabs, tabs: tabsToWrangle };
+  return wrangleCandidates(tabsToWrangle, tabRules);
 }
 
 export async function wrangleOtherTabs(): Promise<void> {

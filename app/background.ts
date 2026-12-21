@@ -24,9 +24,8 @@ import {
   resetTabTimesPastTimeout,
   updateClosedCount,
   updateLastAccessed,
-  wrangleTabs,
+  wrangleCandidates,
 } from "./js/tabUtil";
-import { getStorageLocalPersist, getStorageSyncPersist } from "./js/queries";
 import {
   lockUnlockActiveTab,
   lockUnlockCurrentWindow,
@@ -39,6 +38,7 @@ import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActi
 import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
+import { getStorageSyncPersist } from "./js/queries";
 import { getTabOutcome } from "./js/tabRules";
 import { isBrowserInBackground } from "./js/browserFocus";
 import newTabPages from "./js/newTabPages";
@@ -414,13 +414,7 @@ async function checkToClose() {
     });
 
     if (tabsToClose.length > 0) {
-      await ASYNC_LOCK.acquire("persist:localStorage", async () => {
-        const storageLocalPersist = await getStorageLocalPersist();
-        wrangleTabs(storageLocalPersist, tabsToClose, settings.get("tabRules"));
-        await chrome.storage.local.set({
-          "persist:localStorage": storageLocalPersist,
-        });
-      });
+      await wrangleCandidates(tabsToClose, settings.get("tabRules"));
     }
   } catch (error) {
     console.error("[checkToClose]", error);

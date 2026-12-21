@@ -53,5 +53,10 @@ const STORAGE_LOCAL_PERSIST_DEFAULTS: StorageLocalPersistState = {
 
 export async function getStorageLocalPersist(): Promise<StorageLocalPersistState> {
   const data = await chrome.storage.local.get("persist:localStorage");
-  return Object.assign({}, STORAGE_LOCAL_PERSIST_DEFAULTS, data["persist:localStorage"]);
+  return Object.assign(
+    {},
+    STORAGE_LOCAL_PERSIST_DEFAULTS,
+    { savedTabs: [] },
+    data["persist:localStorage"],
+  );
 }

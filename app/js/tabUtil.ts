@@ -6,6 +6,7 @@ import {
   getStaleAfterMs,
   shouldSaveToCorral,
 } from "./tabRules";
+import { TabTimes, WrangleNowResult } from "./types";
 import { countBy, sortBy } from "lodash-es";
 import {
   incrementTotalTabsRemoved,
@@ -18,7 +19,7 @@ import settings, {
   SettingsSchema,
   SettingsSchemaWrangleOption,
 } from "./settings";
-import { TabTimes } from "./types";
+import { ASYNC_LOCK } from "./storage";
 import newTabPages from "./newTabPages";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
@@ -55,7 +56,7 @@ export function getURLPositionFilterByWrangleOption(
 }
 
 // Note: Mutates `storageLocalPersist`! Returns the tabs saved to the corral.
-export function wrangleTabs(
+function wrangleTabs(
   storageLocalPersist: StorageLocalPersistState,
   tabs: Array<chrome.tabs.Tab>,
   tabRules?: TabRulesConfig,
@@ -97,6 +98,7 @@ export function wrangleTabs(
   // Intentionally not awaiting tab removal! If removal needs to be awaited then this func must be
   // rewritten to get store values before/after async ops.
   if (tabIdsToRemove.length > 0) {
+    tabIdsToRemove.forEach((id) => closingStartedAt.set(id, Date.now()));
     if (settings.get("lastTabBehavior") === "newTab")
       lastWindowCheck = removeTabsKeepingWindows(tabs, lastWindowCheck);
     else removeTabs(tabIdsToRemove);
@@ -118,7 +120,16 @@ function removeTabs(tabIds: number[]) {
   // Close 1 tab at a time because if an invalid/unclosable tabId is passed in array func signature
   // then the *whole call* fails and closes nothing. Close all tabs possible.
   // @see https://github.com/tabwrangler/tabwrangler/issues/597
-  tabIds.forEach((tabId) => void chrome.tabs.remove(tabId));
+  tabIds.forEach(async (tabId) => {
+    const startedAt = closingStartedAt.get(tabId);
+    try {
+      await chrome.tabs.remove(tabId);
+    } catch (error) {
+      console.error("[removeTabs]", error);
+    } finally {
+      if (closingStartedAt.get(tabId) === startedAt) closingStartedAt.delete(tabId);
+    }
+  });
 }
 
 // Tabs stay open, and `tabs.remove` stays pending, while a page asks the user whether to leave it. So
@@ -144,7 +155,6 @@ async function removeTabsKeepingWindows(
 ): Promise<void> {
   await previousWindowCheck;
   const tabIds = tabs.flatMap((tab) => (tab.id == null ? [] : [tab.id]));
-  tabIds.forEach((tabId) => closingStartedAt.set(tabId, Date.now()));
   const windowIds = new Set(tabs.map((tab) => tab.windowId));
   await Promise.all(
     Array.from(windowIds, async (windowId) => {
@@ -160,19 +170,33 @@ async function removeTabsKeepingWindows(
       }
     }),
   );
-  // One call per tab, as in `removeTabs`.
-  tabIds.forEach(async (tabId) => {
-    try {
-      await chrome.tabs.remove(tabId);
-    } finally {
-      closingStartedAt.delete(tabId);
-    }
+  removeTabs(tabIds);
+}
+
+// Both automatic checks and Wrangle Now select candidates before acquiring the Corral lock.
+// Skip pending removals and recheck IDs that may already have closed while waiting. Only
+// report this batch's tabs to Undo, including those intentionally omitted from the Corral.
+export function wrangleCandidates(
+  candidates: chrome.tabs.Tab[],
+  tabRules: TabRulesConfig,
+): Promise<WrangleNowResult> {
+  if (!candidates.length) return Promise.resolve({ savedTabs: [], tabs: [] });
+  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
+    const available = candidates.filter((tab) => !isTabClosing(tab));
+    const openIds = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
+    const tabs = available.filter((tab) => tab.id != null && openIds.has(tab.id));
+    const savedTabs = await persistWrangle(tabs, tabRules);
+    return { savedTabs, tabs };
   });
 }
 
-// Returns the tabs saved to the corral.
-export async function wrangleTabsAndPersist(
-  tabs: Array<chrome.tabs.Tab>,
+// Explicit tab commands share the same lock, but can retry a cancelled close immediately.
+export function wrangleTabsAndPersist(tabs: chrome.tabs.Tab[]): Promise<chrome.tabs.Tab[]> {
+  return ASYNC_LOCK.acquire("persist:localStorage", () => persistWrangle(tabs));
+}
+
+async function persistWrangle(
+  tabs: chrome.tabs.Tab[],
   tabRules?: TabRulesConfig,
 ): Promise<chrome.tabs.Tab[]> {
   if (tabs.length === 0) return [];

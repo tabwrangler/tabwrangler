@@ -10,6 +10,7 @@ import {
   getURLPositionFilterByWrangleOption,
   makeTabPersistKey,
   resetTabTimesPastTimeout,
+  wrangleCandidates,
   wrangleTabsAndPersist,
 } from "./tabUtil";
 import {
@@ -179,7 +180,9 @@ describe("wrangleTabsAndPersist", () => {
       createTab({ id: 2, url: searchUrl }),
       createTab({ id: 3, url: "https://www.nytimes.com" }),
     ];
-    const savedTabs = await wrangleTabsAndPersist(tabs, tabRules);
+    const query = vi.spyOn(chrome.tabs, "query").mockResolvedValueOnce(tabs);
+    const { savedTabs } = await wrangleCandidates(tabs, tabRules);
+    query.mockRestore();
 
     expect(savedTabs.map((tab) => tab.id)).toEqual([3]);
     // Both get `closedAt` so undo can find their browser sessions.
@@ -272,8 +275,8 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
       Promise.resolve(
         openTabs.filter(
           (tab) =>
-            tab.windowId === windowId &&
-            (windowType == null || windowTypes[windowId] === windowType),
+            (windowId == null || tab.windowId === windowId) &&
+            (windowType == null || windowTypes[tab.windowId] === windowType),
         ),
       ),
     ) as unknown as typeof chrome.tabs.query;
@@ -311,6 +314,29 @@ describe("wrangleTabsAndPersist last tab of a window", () => {
       }
     }) as unknown as typeof settings.get;
   }
+
+  test.each(["closeWindow", "newTab"] as const)(
+    "serializes overlapping wrangles with %s",
+    async (behavior) => {
+      mockSettings(behavior);
+      const [first, shared, last] = openTabs;
+      const rules = createTabRules();
+      const [automatic, manual] = await Promise.all([
+        wrangleCandidates([first, shared], rules),
+        wrangleCandidates([shared, last], rules),
+      ]);
+      expect(automatic.tabs).toEqual([first, shared]);
+      expect(manual.tabs).toEqual([last]);
+      await waitFor(() => expect(windowTabIds(1)).toEqual(behavior === "newTab" ? [100] : []));
+      expect(chrome.tabs.remove).toHaveBeenCalledTimes(3);
+      expect((await wrangleCandidates([shared], rules)).tabs).toEqual([]);
+      const data = await chrome.storage.local.get("persist:localStorage");
+      expect(data["persist:localStorage"]).toMatchObject({
+        totalTabsWrangled: 3,
+        savedTabs: [last, shared, first],
+      });
+    },
+  );
 
   test("closes the last tab of a normal window and opens a New Tab page in the window", async () => {
     mockSettings("newTab");

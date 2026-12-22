@@ -208,8 +208,6 @@ Tab Wrangler's requested permissions are listed in its `manifest.json`
 ([Chrome](app/manifest.chrome.json) | [Firefox](app/manifest.firefox.json)) under the `"permissions"`
 key.
 
-- [`"alarms"`][7]: Allows creating alarms to periodically check Tab Wrangler's background script
-  that checks for stale tabs is running and healthy.
 - [`"contextMenus"`][3]: Allows a "Tab Wrangler" menu item when you right click on a webpage that
   lets you send the tab to the Tab Corral, lock that tab, or lock all tabs on that domain.
 - [`"favicons"`][9]: (_Chrome only_) Allows access to local favicon images of current and past tabs.
@@ -274,7 +272,6 @@ Extension icon and marketing screenshots created by Rob Struble <<https://layers
 [4]: https://developer.chrome.com/extensions/sessions
 [5]: https://developer.chrome.com/extensions/storage
 [6]: https://developer.chrome.com/extensions/tabs
-[7]: https://developer.chrome.com/docs/extensions/reference/alarms/
 [8]: https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria
 [9]: https://developer.chrome.com/docs/extensions/how-to/ui/favicons
 [10]: https://developer.chrome.com/docs/extensions/reference/api/tabGroups

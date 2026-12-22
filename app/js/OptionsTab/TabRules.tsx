@@ -188,6 +188,8 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
   // their old positions in between.
   const [dropped, setDropped] = useState<{ base: TabRule[]; order: string[] } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const emptyRef = useRef<HTMLLIElement | null>(null);
+  const lastRemovedHeightRef = useRef<number | null>(null);
   const removingRef = useRef(new Set<string>());
   const flipRef = useRef<{ fade: Set<string>; tops: Map<string, number> } | null>(null);
   const order = drag?.order ?? (dropped?.base === savedRules ? dropped.order : ruleIds);
@@ -255,6 +257,23 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
       ],
       { duration: 400, easing: "ease-out" },
     );
+  }, [savedRules]);
+
+  // Morphs the last removed rule into the empty row, which takes its place at the same height.
+  useLayoutEffect(() => {
+    const removedHeight = lastRemovedHeightRef.current;
+    lastRemovedHeightRef.current = null;
+    const el = emptyRef.current;
+    if (removedHeight == null || el == null || prefersReducedMotion()) return;
+    const timing = { duration: 200, easing: "ease-out" };
+    el.animate(
+      [
+        { height: `${removedHeight}px`, overflow: "hidden" },
+        { height: `${el.offsetHeight}px`, overflow: "hidden" },
+      ],
+      timing,
+    );
+    el.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
   }, [savedRules]);
 
   function measureRows(fade: string[] = []) {
@@ -342,7 +361,21 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
     if (removingRef.current.has(id)) return;
     removingRef.current.add(id);
     const el = rowRefs.current.get(id);
-    if (el != null && !prefersReducedMotion()) {
+    if (el != null && !prefersReducedMotion() && ruleIds.length === 1 && !isFormVisible) {
+      // The empty row replaces the last rule, so only the contents fade and the row keeps its height.
+      await Promise.all(
+        Array.from(
+          el.children,
+          (child) =>
+            child.animate([{ opacity: 1 }, { opacity: 0 }], {
+              duration: 100,
+              easing: "ease-in",
+              fill: "forwards",
+            }).finished,
+        ),
+      );
+      lastRemovedHeightRef.current = el.offsetHeight;
+    } else if (el != null && !prefersReducedMotion()) {
       const { paddingBottom, paddingTop } = getComputedStyle(el);
       // Holds the collapsed state ("forwards") until storage echoes the change and the row unmounts.
       await el.animate(
@@ -489,8 +522,8 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
             </li>
           )}
           {rules.length === 0 && !isFormVisible ? (
-            <li className="list-group-item text-center text-body-secondary">
-              {chrome.i18n.getMessage("options_tabRules_empty")}
+            <li className="list-group-item text-center text-body-secondary" ref={emptyRef}>
+              <div>{chrome.i18n.getMessage("options_tabRules_empty")}</div>
             </li>
           ) : (
             rules.map((rule, index) => (

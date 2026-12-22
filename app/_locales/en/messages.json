@@ -99,6 +99,26 @@
       }
     }
   },
+  "corral_dayToday": {
+    "description": "Header above the tabs in the tab corral that were closed today",
+    "message": "Today - $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1",
+        "example": "Tuesday, December 22, 2026"
+      }
+    }
+  },
+  "corral_dayYesterday": {
+    "description": "Header above the tabs in the tab corral that were closed yesterday",
+    "message": "Yesterday - $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1",
+        "example": "Monday, December 21, 2026"
+      }
+    }
+  },
   "corral_emptyList": {
     "description": "Message displayed in the tab corral when the extension has not yet closed any tabs",
     "message": "No closed tabs yet. When Tab Wrangler closes tabs, they will appear here. Go leave your tabs open!"

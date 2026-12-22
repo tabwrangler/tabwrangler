@@ -6,9 +6,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Button from "react-bootstrap/Button";
 import CloseButton from "react-bootstrap/CloseButton";
 import ClosedTabRow from "./ClosedTabRow";
+import DayHeaderRow from "./DayHeaderRow";
 import Dropdown from "react-bootstrap/Dropdown";
 import { TabWithIndex } from "../types";
 import escape from "regexp.escape";
+import { getCorralRows } from "./corralRows";
 import { sessionFuzzyMatchesTab } from "../tabUtil";
 import settings from "../settings";
 import useBrowserStartedAtQuery from "../api/useBrowserStartedAtQuery";
@@ -119,7 +121,11 @@ const Sorters: Array<Sorter> = [
   ReverseChronoSorter,
 ];
 
-interface RowData {
+interface DayRowData {
+  day: Date;
+}
+
+interface TabRowData {
   index: number;
   isFocused: boolean;
   isSelected: boolean;
@@ -142,9 +148,10 @@ function rowRenderer({
   style,
 }: {
   key: React.Key;
-  rowData: RowData;
+  rowData: DayRowData | TabRowData;
   style: Record<string, unknown>;
 }) {
+  if ("day" in rowData) return <DayHeaderRow day={rowData.day} key={key} style={style} />;
   return (
     <ClosedTabRow
       index={rowData.index}
@@ -243,6 +250,16 @@ export default function CorralTab() {
       .filter(({ tab }: TabWithIndex) => keywordFilter(filter)(tab))
       .sort((a: TabWithIndex, b: TabWithIndex) => currSorter.sort(a.tab, b.tab));
   }, [currSorter, filter, localStorageData]);
+  const rows = useMemo(
+    () =>
+      getCorralRows(closedTabs, currSorter === ChronoSorter || currSorter === ReverseChronoSorter),
+    [closedTabs, currSorter],
+  );
+  // Lets the scroll effect read the rows without scrolling the page each time they change.
+  const rowsRef = useRef(rows);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
 
   const areAllClosedTabsSelected =
     closedTabs.length > 0 && closedTabs.every(({ tab }) => selectedTabs.has(serializeTab(tab)));
@@ -309,9 +326,15 @@ export default function CorralTab() {
 
   useEffect(() => {
     if (tableContainerRef.current == null) return;
+    const rowIndex = Math.max(
+      rowsRef.current.findIndex((row) => row.type === "tab" && row.tabIndex === focusedIndex),
+      0,
+    );
+    // Scrolling up to the first tab of a day also reveals the day's header.
+    const topRowIndex = rowsRef.current[rowIndex - 1]?.type === "day" ? rowIndex - 1 : rowIndex;
     const tableTop = tableContainerRef.current.getBoundingClientRect().top + window.scrollY;
-    const rowTop = tableTop + focusedIndex * TABLE_ROW_HEIGHT_PX;
-    const rowBottom = rowTop + TABLE_ROW_HEIGHT_PX;
+    const rowTop = tableTop + topRowIndex * TABLE_ROW_HEIGHT_PX;
+    const rowBottom = tableTop + (rowIndex + 1) * TABLE_ROW_HEIGHT_PX;
     const controlBarHeight = controlBarRef.current?.offsetHeight ?? 0;
     if (rowTop - controlBarHeight < window.scrollY) {
       window.scrollTo(0, rowTop - controlBarHeight);
@@ -641,13 +664,15 @@ export default function CorralTab() {
                   isScrolling={isScrolling}
                   noRowsRenderer={renderNoRows}
                   onScroll={onChildScroll}
-                  rowCount={closedTabs.length}
+                  rowCount={rows.length}
                   rowGetter={({ index: rowIndex }: { index: number }) => {
-                    const { tab, index } = closedTabs[rowIndex];
+                    const row = rows[rowIndex];
+                    if (row.type === "day") return { day: row.day };
+                    const { tab, index } = row.tabWithIndex;
                     const groupId = getRestorableGroupId(tab, browserStartedAt);
                     return {
                       index,
-                      isFocused: rowIndex === focusedIndex,
+                      isFocused: row.tabIndex === focusedIndex,
                       isSelected: selectedTabs.has(serializeTab(tab)),
                       onOpenTab: handleOpenTab,
                       onRemoveTab: handleRemoveTab,

@@ -46,3 +46,11 @@
 .ReactVirtualized__Table__row:hover .faviconCol--hover-shown {
   display: inline-block !important;
 }
+
+.CorralTab-dayHeader {
+  align-items: center;
+  border-top: 1px solid var(--bs-table-border-color);
+  display: flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}

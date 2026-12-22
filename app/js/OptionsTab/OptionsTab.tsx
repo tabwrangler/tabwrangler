@@ -17,7 +17,7 @@ import ResetTimerOption from "./ResetTimerOption";
 import SegmentedControl from "./SegmentedControl";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
-import Toast from "react-bootstrap/Toast";
+import Toast from "../Toast";
 import { ToastPortal } from "../ToastPortal";
 import cx from "classnames";
 import { exportFileName } from "../actions/importExportActions";
@@ -52,8 +52,6 @@ export default function OptionsTab() {
   const [importExportAlertVisible, setImportExportAlertVisible] = useState(false);
   const [importExportErrors, setImportExportErrors] = useState<Error[]>([]);
   const [importExportOperationName, setImportExportOperationName] = useState("");
-  const saveAlertTimeoutRef = useRef<number>(null);
-  const [saveAlertVisible, setSaveAlertVisible] = useState(false);
 
   const savedMaxTabs = useSetting("maxTabs");
   const minTabsStrategy = useSetting("minTabsStrategy");
@@ -73,10 +71,6 @@ export default function OptionsTab() {
   });
 
   async function saveSetting<K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) {
-    if (saveAlertTimeoutRef.current != null) {
-      window.clearTimeout(saveAlertTimeoutRef.current);
-    }
-
     try {
       await settings.set(key, value);
     } catch (err) {
@@ -85,10 +79,6 @@ export default function OptionsTab() {
     }
 
     setErrors([]);
-    setSaveAlertVisible(true);
-    saveAlertTimeoutRef.current = window.setTimeout(() => {
-      setSaveAlertVisible(false);
-    }, 1000);
   }
 
   const debouncedHandleSettingsChange = useDebounceCallback(
@@ -445,9 +435,6 @@ export default function OptionsTab() {
           show={importExportAlertVisible}
         >
           <Toast.Body>{importExportOperationName}</Toast.Body>
-        </Toast>
-        <Toast bg="success" show={saveAlertVisible}>
-          <Toast.Body className="text-light">{chrome.i18n.getMessage("options_saving")}</Toast.Body>
         </Toast>
         <Toast bg="primary" show={maxTabs !== savedMaxTabs}>
           <Toast.Body className="d-flex align-items-center justify-content-between">

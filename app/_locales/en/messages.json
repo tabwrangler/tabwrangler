@@ -1178,6 +1178,10 @@
     "description": "Accessible label for the button that removes one condition from a tab rule",
     "message": "Remove condition"
   },
+  "options_tabRules_removed": {
+    "description": "Toast shown after deleting a Tab Rule, alongside an Undo button",
+    "message": "Tab Rule deleted"
+  },
   "options_tabRules_save_corral": {
     "description": "Checkbox label in the tab rule form, shown under the inactive time, that chooses whether tabs auto-closed by the rule are saved to the Tab Corral",
     "message": "Save tab to Tab Corral when closed (Recommended)"

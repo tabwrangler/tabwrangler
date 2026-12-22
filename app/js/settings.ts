@@ -449,7 +449,7 @@ const Settings = {
       const storageQuota = Settings._getStorageQuota();
       const tabsUpperBound = Math.floor(storageQuota / AVERAGE_TAB_BYTES_SIZE);
 
-      if (isNaN(maxTabs) || maxTabs < 1) {
+      if (!isCount(maxTabs, 1)) {
         throw Error(
           chrome.i18n.getMessage("settings_setmaxTabs_error_invalid") ||
             "Error: settings.setmaxTabs",
@@ -466,7 +466,7 @@ const Settings = {
     },
 
     minTabs(minTabs: number): Promise<void> {
-      if (isNaN(minTabs) || minTabs < 0) {
+      if (!isCount(minTabs, 0)) {
         throw Error(
           chrome.i18n.getMessage("settings_setminTabs_error") || "Error: settings.setminTabs",
         );

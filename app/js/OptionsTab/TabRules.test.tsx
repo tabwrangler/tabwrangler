@@ -4,8 +4,19 @@ import {
   buildTabRulesFromLegacySettings,
 } from "../tabRules";
 import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderComponent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import TabRules from "./TabRules";
+import { ToastPortalProvider } from "../ToastPortal";
+
+function render(ui: React.ReactElement) {
+  return renderComponent(ui, { wrapper: ToastPortalProvider });
+}
 
 const mockTabs = vi.hoisted(() => ({ data: [] as chrome.tabs.Tab[] | undefined }));
 vi.mock("../api/useTabsQuery", () => ({ default: () => mockTabs }));
@@ -112,11 +123,66 @@ describe("TabRules", () => {
     expect(lastSavedRules(onSaveSetting)).toEqual(["chrome://", "about:", "example", "audible"]);
   });
 
-  test("removes a rule", () => {
-    const onSaveSetting = vi.fn();
+  test("removes a rule and undoes the deletion without losing later edits", () => {
+    const original = mockSettings.tabRules as TabRulesConfig;
+    const onSaveSetting = vi.fn((key: string, value: unknown) => {
+      mockSettings[key] = value;
+    });
     render(<TabRules onSaveSetting={onSaveSetting} />);
     fireEvent.click(screen.getAllByLabelText("options_tabRules_remove")[1]);
     expect(lastSavedRules(onSaveSetting)).toEqual(["about:", "example", "audible"]);
+    expect(screen.getByText("options_tabRules_removed")).toBeTruthy();
+
+    const current = mockSettings.tabRules as TabRulesConfig;
+    const updatedElse = {
+      ...current.rules[current.rules.length - 1],
+      then: { action: "lock" as const },
+    };
+    mockSettings.tabRules = { ...current, rules: [...current.rules.slice(0, -1), updatedElse] };
+    fireEvent.click(screen.getByText("corral_undo"));
+    expect(lastSavedTabRules(onSaveSetting).rules).toEqual([
+      ...original.rules.slice(0, -1),
+      updatedElse,
+    ]);
+  });
+
+  test.each([0, 1])(
+    "stacks deletion toasts and restores adjacent rules, undoing toast %i first",
+    async (first) => {
+      const original = mockSettings.tabRules as TabRulesConfig;
+      const onSaveSetting = vi.fn((key: string, value: unknown) => {
+        mockSettings[key] = value;
+      });
+      const { rerender } = render(<TabRules onSaveSetting={onSaveSetting} />);
+      fireEvent.click(screen.getAllByLabelText("options_tabRules_remove")[2]);
+      // The mocked `useSetting` does not re-render on change.
+      rerender(<TabRules onSaveSetting={onSaveSetting} />);
+      fireEvent.click(screen.getAllByLabelText("options_tabRules_remove")[2]);
+      expect(screen.getAllByText("options_tabRules_removed")).toHaveLength(2);
+      fireEvent.click(screen.getAllByText("corral_undo")[first]);
+      // The undone toast fades out before it unmounts.
+      await waitFor(() => {
+        expect(screen.getAllByText("options_tabRules_removed")).toHaveLength(1);
+      });
+      fireEvent.click(screen.getByText("corral_undo"));
+      expect(lastSavedTabRules(onSaveSetting)).toEqual(original);
+      await waitFor(() => {
+        expect(screen.queryByText("options_tabRules_removed")).toBeNull();
+      });
+    },
+  );
+
+  test("can undo a deletion after unmounting, like when switching tabs", () => {
+    const original = mockSettings.tabRules as TabRulesConfig;
+    const onSaveSetting = vi.fn((key: string, value: unknown) => {
+      mockSettings[key] = value;
+    });
+    const { rerender } = render(<TabRules onSaveSetting={onSaveSetting} />);
+    fireEvent.click(screen.getAllByLabelText("options_tabRules_remove")[1]);
+    rerender(<div />);
+    expect(screen.queryAllByLabelText("options_tabRules_remove")).toHaveLength(0);
+    fireEvent.click(screen.getByText("corral_undo"));
+    expect(lastSavedTabRules(onSaveSetting)).toEqual(original);
   });
 
   test("labels the first rule If, the rest Else if, and the fallback Else", () => {

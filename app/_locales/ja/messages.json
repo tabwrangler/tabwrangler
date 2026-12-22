@@ -183,10 +183,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "「Tab Wrangler」のコンテキストメニュー項目を追加"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "タブが1秒以上アクティブになった場合のみタイマーをリセット"
-  },
   "options_option_minTabs_label": {
     "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",
     "message": "この数を超えたらタイマー切れのタブを自動で閉じる:"

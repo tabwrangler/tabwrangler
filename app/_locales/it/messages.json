@@ -310,10 +310,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "Crea una voce \"Tab Wrangler\" nel menu contestuale"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "Azzera il timer di una scheda solo dopo che è rimasta attiva per 1 secondo"
-  },
   "options_option_minTabs_label": {
     "description": "Label preceding the minimum number of tabs. Stale tabs are tabs whose timer has run out, making them eligible to be auto-closed",
     "message": "Chiudi automaticamente le schede scadute se ce ne sono più di:"

@@ -40,6 +40,28 @@ describe("settings", () => {
   test("throws an exception when maxTabs would exceed browser quota", () => {
     expect(() => Settings.set("maxTabs", 10000)).toThrowError();
   });
+
+  test("sets minTabs to 0", () => {
+    Settings.set("minTabs", 0);
+    expect(Settings.get("minTabs")).toBe(0);
+    expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+  });
+
+  // The options page once saved its number inputs as the strings they held, and "" passes `isNaN`.
+  test.each([
+    ["maxTabs", ""],
+    ["maxTabs", "500"],
+    ["maxTabs", 1.5],
+    ["minTabs", ""],
+    ["minTabs", "12"],
+    ["minTabs", -1],
+    ["minTabs", 1.5],
+    ["minTabs", NaN],
+  ] as const)("does not store %s of %j", (key, value) => {
+    expect(() => Settings.set(key, value as unknown as number)).toThrowError();
+    expect(Settings.get(key)).toBe(SETTINGS_DEFAULTS[key]);
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+  });
 });
 
 describe("tabRules migration", () => {

@@ -13,12 +13,14 @@ import { findLastIndex, isEqual, xorWith } from "lodash-es";
 import settings, { type SettingsSchema } from "../settings";
 import { useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Button from "react-bootstrap/Button";
+import Toast from "../Toast";
 import cx from "classnames";
 import { prefersReducedMotion } from "../util";
 import tabGroupTitles from "../tabGroupTitles";
 import useDraftInput from "../useDraftInput";
 import useSetting from "../useSetting";
 import useTabsQuery from "../api/useTabsQuery";
+import { useToasts } from "../ToastPortal";
 
 type SaveSetting = <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
 
@@ -53,6 +55,60 @@ interface Draft {
 interface DraftErrors {
   conditions: (string | null)[];
   rule: string | null;
+}
+
+interface RemovedRule {
+  index: number;
+  nextId?: string;
+  rule: TabRule;
+}
+
+// Rules that can still be restored from their toasts, which outlive `TabRules` when the user
+// switches tabs. Undoing one needs the others to find its place in the list.
+const removedRules = new Map<string, RemovedRule>();
+
+function saveListedRules(nextRules: TabRule[], onSaveSetting: SaveSetting) {
+  const current = settings.get("tabRules");
+  const elseRule = findElseRule(current);
+  onSaveSetting("tabRules", {
+    ...current,
+    rules: elseRule == null ? nextRules : [...nextRules, elseRule],
+  });
+}
+
+function undoRemoveRule(id: string, onSaveSetting: SaveSetting) {
+  const removedRule = removedRules.get(id);
+  const current = getListedRules(settings.get("tabRules"));
+  if (removedRule == null || current.some((rule) => rule.id === id)) return;
+  let nextId = removedRule.nextId;
+  let nextIndex = current.findIndex((rule) => rule.id === nextId);
+  // Follow deleted neighbors so adjacent rules return in order whichever toast is undone first.
+  while (nextId != null && nextIndex === -1) {
+    nextId = removedRules.get(nextId)?.nextId;
+    nextIndex = current.findIndex((rule) => rule.id === nextId);
+  }
+  const index = nextIndex === -1 ? Math.min(removedRule.index, current.length) : nextIndex;
+  saveListedRules(
+    [...current.slice(0, index), removedRule.rule, ...current.slice(index)],
+    onSaveSetting,
+  );
+  for (const [otherId, other] of removedRules) {
+    if (otherId !== id && other.index >= index) {
+      removedRules.set(otherId, { ...other, index: other.index + 1 });
+    }
+  }
+}
+
+function RemovedRuleToastBody({ id, onUndo }: { id: string; onUndo: () => void }) {
+  const isRestored = useSetting("tabRules").rules.some((rule) => rule.id === id);
+  return (
+    <Toast.Body className="d-flex align-items-center justify-content-between text-light">
+      {chrome.i18n.getMessage("options_tabRules_removed")}
+      <Button disabled={isRestored} onClick={onUndo} type="button" variant="outline-light">
+        <i className="fas fa-undo" /> {chrome.i18n.getMessage("corral_undo")}
+      </Button>
+    </Toast.Body>
+  );
 }
 
 export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting }) {
@@ -96,6 +152,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
   const ruleIds = useMemo(() => savedRules.map((rule) => rule.id), [savedRules]);
   const [isAdding, setIsAdding] = useState(false);
   const [newDraft, setNewDraft] = useState<Draft>(EMPTY_DRAFT);
+  const toasts = useToasts();
 
   // `savingFrom` keeps the row in edit mode after Save until storage echoes the new rules back.
   const [editing, setEditing] = useState<{
@@ -131,6 +188,8 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
   // their old positions in between.
   const [dropped, setDropped] = useState<{ base: TabRule[]; order: string[] } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const emptyRef = useRef<HTMLLIElement | null>(null);
+  const lastRemovedHeightRef = useRef<number | null>(null);
   const removingRef = useRef(new Set<string>());
   const flipRef = useRef<{ fade: Set<string>; tops: Map<string, number> } | null>(null);
   const order = drag?.order ?? (dropped?.base === savedRules ? dropped.order : ruleIds);
@@ -200,6 +259,23 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
     );
   }, [savedRules]);
 
+  // Morphs the last removed rule into the empty row, which takes its place at the same height.
+  useLayoutEffect(() => {
+    const removedHeight = lastRemovedHeightRef.current;
+    lastRemovedHeightRef.current = null;
+    const el = emptyRef.current;
+    if (removedHeight == null || el == null || prefersReducedMotion()) return;
+    const timing = { duration: 200, easing: "ease-out" };
+    el.animate(
+      [
+        { height: `${removedHeight}px`, overflow: "hidden" },
+        { height: `${el.offsetHeight}px`, overflow: "hidden" },
+      ],
+      timing,
+    );
+    el.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  }, [savedRules]);
+
   function measureRows(fade: string[] = []) {
     const tops = new Map<string, number>();
     for (const [id, el] of rowRefs.current) tops.set(id, el.getBoundingClientRect().top);
@@ -207,12 +283,7 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
   }
 
   function saveRules(nextRules: TabRule[]) {
-    const current = settings.get("tabRules");
-    const elseRule = findElseRule(current);
-    onSaveSetting("tabRules", {
-      ...current,
-      rules: elseRule == null ? nextRules : [...nextRules, elseRule],
-    });
+    saveListedRules(nextRules, onSaveSetting);
   }
 
   // The new rule form previews where the rule will land: at the top, ahead of the existing rules.
@@ -290,7 +361,21 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
     if (removingRef.current.has(id)) return;
     removingRef.current.add(id);
     const el = rowRefs.current.get(id);
-    if (el != null && !prefersReducedMotion()) {
+    if (el != null && !prefersReducedMotion() && ruleIds.length === 1 && !isFormVisible) {
+      // The empty row replaces the last rule, so only the contents fade and the row keeps its height.
+      await Promise.all(
+        Array.from(
+          el.children,
+          (child) =>
+            child.animate([{ opacity: 1 }, { opacity: 0 }], {
+              duration: 100,
+              easing: "ease-in",
+              fill: "forwards",
+            }).finished,
+        ),
+      );
+      lastRemovedHeightRef.current = el.offsetHeight;
+    } else if (el != null && !prefersReducedMotion()) {
       const { paddingBottom, paddingTop } = getComputedStyle(el);
       // Holds the collapsed state ("forwards") until storage echoes the change and the row unmounts.
       await el.animate(
@@ -314,7 +399,29 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
       ).finished;
     }
     removingRef.current.delete(id);
-    saveRules(getListedRules(settings.get("tabRules")).filter((rule) => rule.id !== id));
+    const current = getListedRules(settings.get("tabRules"));
+    const index = current.findIndex((rule) => rule.id === id);
+    if (index === -1) return;
+    saveRules(current.filter((rule) => rule.id !== id));
+    removedRules.set(id, { index, nextId: current[index + 1]?.id, rule: current[index] });
+    const toastKey = `removedRule:${id}`;
+    toasts.show(toastKey, {
+      autohide: true,
+      bg: "primary",
+      children: (
+        <RemovedRuleToastBody
+          id={id}
+          onUndo={() => {
+            undoRemoveRule(id, onSaveSetting);
+            toasts.hide(toastKey);
+          }}
+        />
+      ),
+      delay: 8000,
+      onExited: () => {
+        removedRules.delete(id);
+      },
+    });
   }
 
   function saveOrder(nextOrder: string[]) {
@@ -415,8 +522,8 @@ export default function TabRules({ onSaveSetting }: { onSaveSetting: SaveSetting
             </li>
           )}
           {rules.length === 0 && !isFormVisible ? (
-            <li className="list-group-item text-center text-body-secondary">
-              {chrome.i18n.getMessage("options_tabRules_empty")}
+            <li className="list-group-item text-center text-body-secondary" ref={emptyRef}>
+              <div>{chrome.i18n.getMessage("options_tabRules_empty")}</div>
             </li>
           ) : (
             rules.map((rule, index) => (

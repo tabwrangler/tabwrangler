@@ -1,6 +1,6 @@
 import { ALWAYS_ACTIVE_HOURS, isWithinActiveHours } from "./js/activeHours";
+import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
 import {
-  ASYNC_LOCK,
   CLOCK_STATE_DEFAULTS,
   type ClockState,
   excludeInactiveHours,
@@ -10,7 +10,6 @@ import {
   onActiveHoursChanged,
   setIdle,
 } from "./js/storage";
-import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
 import { RuntimeMessage, UnwrangleTabsResponse, WrangleNowResponse } from "./js/messages";
 import { SessionTab, TabTimes } from "./js/types";
 import {
@@ -34,7 +33,11 @@ import {
   wrangleOtherTabs,
   wrangleTabsToRight,
 } from "./js/commands";
-import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActions";
+import {
+  removeAllSavedTabs,
+  replaceTabTime,
+  unwrangleTabs,
+} from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
 import { debounce } from "lodash-es";
@@ -44,6 +47,7 @@ import { isBrowserInBackground } from "./js/browserFocus";
 import newTabPages from "./js/newTabPages";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
+import { withStorageLock } from "./js/storageLock";
 
 const menus = new Menus();
 
@@ -155,29 +159,9 @@ chrome.tabs.onCreated.addListener((tab: chrome.tabs.Tab) => {
 
 chrome.tabs.onRemoved.addListener(removeTab);
 
-chrome.tabs.onReplaced.addListener(function replaceTab(addedTabId: number, removedTabId: number) {
-  ASYNC_LOCK.acquire(["local.tabTimes", "persist:settings"], async () => {
-    // Read from both storage areas in parallel (they are independent).
-    const [{ lockedIds }, { tabTimes }] = await Promise.all([
-      chrome.storage.sync.get({ lockedIds: [] }),
-      chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} }),
-    ]);
-
-    // Replace tab ID in array of locked IDs if the removed tab was locked
-    if (lockedIds.indexOf(removedTabId) !== -1) {
-      lockedIds.splice(lockedIds.indexOf(removedTabId), 1, addedTabId);
-      await chrome.storage.sync.set({ lockedIds });
-      console.debug("[onReplaced] Re-locked tab: removedId, addedId", removedTabId, addedTabId);
-    }
-
-    // Replace tab ID in object of tab times keeping the same time remaining for the added tab ID
-    tabTimes[addedTabId] = tabTimes[removedTabId];
-    delete tabTimes[removedTabId];
-    await chrome.storage.local.set({
-      tabTimes,
-    });
-    console.debug("[onReplaced] Replaced tab time: removedId, addedId", removedTabId, addedTabId);
-  });
+chrome.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) => {
+  settings.replaceTabId(removedTabId, addedTabId);
+  replaceTabTime(removedTabId, addedTabId);
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, _changeInfo, tab) => {
@@ -330,7 +314,7 @@ async function checkToClose() {
     await setIdle(idle);
     if (idle) return;
 
-    const tabsToClose = await ASYNC_LOCK.acquire("local.tabTimes", async () => {
+    const tabsToClose = await withStorageLock("tabTimes", async () => {
       const [lastFocusedWindow, allWindows, { tabTimes }] = await Promise.all([
         // "last focused“ must be queried separately because "last focused" is not a property of
         // `Window`, only whether it is *currently* focused
@@ -440,7 +424,7 @@ async function checkToClose() {
 async function migratePersistedData(
   tabs: chrome.tabs.Tab[],
 ): Promise<{ tabsToRelock: chrome.tabs.Tab[]; windowIdsToRelock: number[] }> {
-  return await ASYNC_LOCK.acquire("local.tabTimes", async () => {
+  return await withStorageLock("tabTimes", async () => {
     const now = Date.now();
     const [
       windows,

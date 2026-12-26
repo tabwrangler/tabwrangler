@@ -1,4 +1,3 @@
-import { ASYNC_LOCK, mutateStorageSyncPersist } from "../storage";
 import settings, {
   PORTABLE_SETTING_KEYS,
   type SettingsSchema,
@@ -7,6 +6,8 @@ import settings, {
 import { AVERAGE_TAB_BYTES_SIZE } from "../tabUtil";
 import { IDLE_PERMISSIONS } from "../constants";
 import { getStorageSyncPersist } from "../queries";
+import { mutateStorageSyncPersist } from "../storage";
+import { withStorageLock } from "../storageLock";
 
 export const EXPORT_VERSION = 2;
 
@@ -197,7 +198,7 @@ export async function applyImport(
 
   const { closedTabs } = parsed;
   if (replaceClosedTabs && closedTabs != null && closedTabs.savedTabs.length > 0) {
-    await ASYNC_LOCK.acquire("persist:localStorage", async () => {
+    await withStorageLock("persist:localStorage", async () => {
       const data = await chrome.storage.local.get("persist:localStorage");
       await chrome.storage.local.set({
         "persist:localStorage": { ...data["persist:localStorage"], ...closedTabs },

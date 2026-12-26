@@ -36,7 +36,8 @@ The UI sends messages (`app/js/messages.ts`) only for work that must run in the 
 
 | Area      | Key                    | Contents                                                                                                                                           |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------                                                       |
-| `sync`    | `persist:settings`     | All user settings (pause state, thresholds, Tab Rules, locked IDs, …)                                                                              |
+| `sync`    | one key per setting    | User settings (`SettingsSchema` in `settings.ts`: thresholds, Tab Rules, locked IDs, …)                                                            |
+| `sync`    | `persist:settings`     | Pause state and theme                                                                                                                              |
 | `local`   | `persist:localStorage` | Saved/closed tabs, statistics, install date                                                                                                        |
 | `local`   | `tabTimes`             | `{ [tabId]: lastAccessedTimestamp }` — written frequently, kept separate                                                                           |
 | `local`   | `pausedAt`             | Timestamp when paused; absent when running                                                                                                         |
@@ -46,9 +47,12 @@ The UI sends messages (`app/js/messages.ts`) only for work that must run in the 
 | `session` | `openedNewTabIds`      | IDs of New Tab pages opened to keep windows open (`lastTabBehavior`)                                                                               |
 | `session` | `startupCompletedAt`   | Timestamp startup last finished; absent means a browser launch, not a service worker restart                                                       |
 
-`app/js/storage.ts` wraps all storage access. Every mutating function acquires `ASYNC_LOCK`
-(5s max) to prevent race conditions. React Query hooks (`useStorageSyncPersistQuery`,
-`useStorageLocalPersistQuery`) subscribe to `chrome.storage.onChanged` and self-invalidate.
+Storage has no transactions, so code that reads a key and writes back a change to it runs in
+`withStorageLock(key, task)` (`app/js/storageLock.ts`), which gives up after 5s. It uses the Web
+Locks API, whose locks are shared by the background and all extension pages.
+
+React Query hooks (`useStorageSyncPersistQuery`, `useStorageLocalPersistQuery`) subscribe to
+`chrome.storage.onChanged` and self-invalidate.
 
 ### Settings system (`app/js/settings.ts`)
 

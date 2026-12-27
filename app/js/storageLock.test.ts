@@ -29,16 +29,23 @@ describe("withStorageLock", () => {
     await expect(withStorageLock("tabTimes", () => Promise.resolve("next"))).resolves.toBe("next");
   });
 
-  test("releases the lock when a task never finishes", async () => {
+  test("a slow write finishes before the next task reads its state", async () => {
     vi.useFakeTimers();
-    const stuck = expect(
-      withStorageLock("tabTimes", () => new Promise<void>(() => {})),
-    ).rejects.toThrow("timed out");
-    const next = withStorageLock("tabTimes", () => Promise.resolve("next"));
+    let savedTabs = ["old"];
+    const writes = Promise.all([
+      withStorageLock("persist:localStorage", async () => {
+        const snapshot = [...savedTabs];
+        await new Promise((resolve) => setTimeout(resolve, 6_000));
+        savedTabs = [...snapshot, "new"];
+      }),
+      withStorageLock("persist:localStorage", () => {
+        savedTabs = savedTabs.filter((tab) => tab !== "old");
+        return Promise.resolve();
+      }),
+    ]);
 
-    await vi.advanceTimersByTimeAsync(5_000);
-
-    await stuck;
-    await expect(next).resolves.toBe("next");
+    await vi.advanceTimersByTimeAsync(6_000);
+    await writes;
+    expect(savedTabs).toEqual(["new"]);
   });
 });

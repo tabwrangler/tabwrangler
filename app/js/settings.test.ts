@@ -226,6 +226,23 @@ describe("locked IDs", () => {
 
   const tab = (id: number) => ({ id }) as chrome.tabs.Tab;
 
+  test("two concurrent window toggles cancel each other", async () => {
+    await Promise.all([Settings.toggleWindow(7), Settings.toggleWindow(7)]);
+    expect(stored.lockedWindowIds).toEqual([]);
+  });
+
+  test("two concurrent tab toggles cancel each other", async () => {
+    await Promise.all([Settings.toggleTabs([tab(1)]), Settings.toggleTabs([tab(1)])]);
+    expect(stored.lockedIds).toEqual([]);
+  });
+
+  test("toggles stored IDs in one write without adding a manual lock to a pinned tab", async () => {
+    stored.lockedIds = [1, 4];
+    await Settings.toggleTabs([tab(1), tab(2), { ...tab(3), pinned: true }]);
+    expect(stored.lockedIds).toEqual([4, 2]);
+    expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+  });
+
   test("keeps IDs another page locked that have not reached the cache yet", async () => {
     stored.lockedIds = [1];
     await Settings.lockTab(tab(2));

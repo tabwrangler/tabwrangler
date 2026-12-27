@@ -8,6 +8,7 @@ import {
   type TabRulesConfig,
   buildTabRulesFromLegacySettings,
   getStaleAfterMs,
+  getTabOutcome,
   isTabRulesConfig,
   withElseRule,
 } from "./tabRules";
@@ -410,9 +411,9 @@ const Settings = {
   },
 
   toggleWindow(windowId: number): Promise<void> {
-    const lockedWindowIds = this.get("lockedWindowIds");
-    const index = lockedWindowIds.indexOf(windowId);
-    return index === -1 ? this.lockWindow(windowId) : this.unlockWindow(windowId);
+    return this._updateIds("lockedWindowIds", (ids) =>
+      ids.includes(windowId) ? without(ids, windowId) : union(ids, validIds([windowId])),
+    );
   },
 
   unlockWindow(windowId: number): Promise<void> {
@@ -509,14 +510,17 @@ const Settings = {
     return getStaleAfterMs(this.get("tabRules"), tab);
   },
 
-  toggleTabs(tabs: chrome.tabs.Tab[]) {
-    return Promise.all(
-      tabs.map((tab) => {
-        if (tab.id == null) return Promise.resolve();
-        else if (this.isTabLocked(tab)) return this.unlockTab(tab.id);
-        else return this.lockTab(tab);
-      }),
-    );
+  toggleTabs(tabs: chrome.tabs.Tab[]): Promise<void> {
+    return this._updateIds("lockedIds", (ids) => {
+      const nextIds = new Set(ids);
+      const tabRules = this.get("tabRules");
+      for (const tab of tabs) {
+        if (tab.id == null || tab.id <= 0) continue;
+        if (nextIds.has(tab.id)) nextIds.delete(tab.id);
+        else if (getTabOutcome(tab, tabRules)?.action !== "lock") nextIds.add(tab.id);
+      }
+      return [...nextIds];
+    });
   },
 
   // Keeps a locked tab locked when the browser gives it a new ID.

@@ -1,5 +1,3 @@
-const TIMEOUT_MS = 5_000;
-
 type StorageKey =
   | "lockedIds"
   | "lockedWindowIds"
@@ -14,25 +12,10 @@ type StorageKey =
  *
  * Firefox gives pages in private windows their own locks, so those only wait for each other.
  *
- * Never request a lock while already holding the same one: the request waits for itself until it
- * times out. To hold both, request `persist:localStorage` before `tabTimes`.
+ * Requesting a lock while holding the same one deadlocks. When both are needed, request
+ * `persist:localStorage` before `tabTimes`.
  */
 export function withStorageLock<T>(key: StorageKey, task: () => Promise<T>): Promise<T> {
-  return navigator.locks.request(key, async () => {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // A browser call that never finishes must not hold the lock forever.
-      return await Promise.race([
-        task(),
-        new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(
-            () => reject(new Error(`[withStorageLock]: "${key}" timed out`)),
-            TIMEOUT_MS,
-          );
-        }),
-      ]);
-    } finally {
-      clearTimeout(timeout);
-    }
-  });
+  // A timeout would release the lock while the task could still write stale data.
+  return navigator.locks.request(key, () => task());
 }

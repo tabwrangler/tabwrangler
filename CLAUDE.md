@@ -48,8 +48,8 @@ The UI sends messages (`app/js/messages.ts`) only for work that must run in the 
 | `session` | `startupCompletedAt`   | Timestamp startup last finished; absent means a browser launch, not a service worker restart                                                       |
 
 Storage has no transactions, so code that reads a key and writes back a change to it runs in
-`withStorageLock(key, task)` (`app/js/storageLock.ts`), which gives up after 5s. It uses the Web
-Locks API, whose locks are shared by the background and all extension pages.
+`withStorageLock(key, task)` (`app/js/storageLock.ts`), which holds the lock until the task settles.
+It uses the Web Locks API, whose locks are shared by the background and all extension pages.
 
 React Query hooks (`useStorageSyncPersistQuery`, `useStorageLocalPersistQuery`) subscribe to
 `chrome.storage.onChanged` and self-invalidate.

@@ -27,7 +27,6 @@ export interface SettingsSchema {
   activeHours: ActiveHours;
   corralTabSortOrder: string | null;
   createContextMenu: boolean;
-  debounceOnActivated: boolean;
   debounceOnActivatedSeconds: number;
   filterAudio: boolean;
   filterGroupedTabs: boolean;
@@ -60,10 +59,7 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Create a context menu for accessing Tab Wrangler functionality on click
   createContextMenu: true,
 
-  // Reset a tab's timer only after it has been active for `debounceOnActivatedSeconds`
-  debounceOnActivated: true,
-
-  // How long a tab must stay active before its timer resets, while `debounceOnActivated` is on
+  // How long a tab must stay active before its timer resets, or 0 to reset it immediately
   debounceOnActivatedSeconds: 1,
 
   // Superseded by `tabRules`; read only to migrate.
@@ -194,8 +190,7 @@ const PORTABLE_SETTING_CHECKS: {
   activeHours: isActiveHours,
   corralTabSortOrder: (value) => value === null || typeof value === "string",
   createContextMenu: isBoolean,
-  debounceOnActivated: isBoolean,
-  debounceOnActivatedSeconds: (value) => isCount(value, 1),
+  debounceOnActivatedSeconds: (value) => isCount(value, 0),
   filterAudio: null,
   filterGroupedTabs: null,
   lockedIds: null,
@@ -432,17 +427,14 @@ const Settings = {
       return Settings.setValue("createContextMenu", nextCreateContextMenu);
     },
 
-    // The options page passes the string a number input holds, so the value is stored as a number.
-    debounceOnActivatedSeconds(seconds: number | string): Promise<void> {
-      const nextSeconds =
-        typeof seconds === "string" && seconds.trim() !== "" ? Number(seconds) : seconds;
-      if (typeof nextSeconds !== "number" || !Number.isInteger(nextSeconds) || nextSeconds < 1) {
+    debounceOnActivatedSeconds(seconds: number): Promise<void> {
+      if (!isCount(seconds, 0)) {
         throw Error(
           chrome.i18n.getMessage("settings_setdebounceOnActivatedSeconds_error") ||
             "Error: settings.setdebounceOnActivatedSeconds",
         );
       }
-      return Settings.setValue("debounceOnActivatedSeconds", nextSeconds);
+      return Settings.setValue("debounceOnActivatedSeconds", seconds);
     },
 
     maxTabs(maxTabs: number): Promise<void> {

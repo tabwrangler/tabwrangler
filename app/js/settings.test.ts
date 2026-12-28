@@ -41,13 +41,12 @@ describe("settings", () => {
     expect(() => Settings.set("maxTabs", 10000)).toThrowError();
   });
 
-  test("stores debounceOnActivatedSeconds as a number", () => {
-    // The options page can pass the string a number input holds.
-    Settings.set("debounceOnActivatedSeconds", "30" as unknown as number);
-    expect(Settings.get("debounceOnActivatedSeconds")).toBe(30);
+  test.each([0, 30])("stores %j for debounceOnActivatedSeconds", (seconds) => {
+    Settings.set("debounceOnActivatedSeconds", seconds);
+    expect(Settings.get("debounceOnActivatedSeconds")).toBe(seconds);
   });
 
-  test.each([0, -1, 1.5, NaN, "", "abc"])(
+  test.each([-1, 1.5, NaN, "30"])(
     "throws an exception when debounceOnActivatedSeconds is %j",
     (seconds) => {
       expect(() =>

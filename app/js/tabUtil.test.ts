@@ -7,7 +7,6 @@ import {
   findTabToFreeze,
   findTabsToCloseCandidates,
   findTabsToWrangleNow,
-  getResetDelayMs,
   getTabLockStatus,
   getURLPositionFilterByWrangleOption,
   hasBeenSelectedFor,
@@ -824,22 +823,6 @@ describe("hasBeenSelectedFor", () => {
 
   test("is true right away without a delay", () => {
     expect(hasBeenSelectedFor(selectedTab, 0, 5_000)).toBe(true);
-  });
-});
-
-describe("getResetDelayMs", () => {
-  function mockSettings(values: Record<string, unknown>) {
-    settings.get = vi.fn().mockImplementation((key: string) => values[key]);
-  }
-
-  test("is the configured number of seconds", () => {
-    mockSettings({ debounceOnActivated: true, debounceOnActivatedSeconds: 30 });
-    expect(getResetDelayMs()).toBe(30_000);
-  });
-
-  test("is 0 when timers reset right away", () => {
-    mockSettings({ debounceOnActivated: false, debounceOnActivatedSeconds: 30 });
-    expect(getResetDelayMs()).toBe(0);
   });
 });
 

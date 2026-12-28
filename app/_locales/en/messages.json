@@ -820,7 +820,7 @@
   },
   "settings_setdebounceOnActivatedSeconds_error": {
     "description": "Error shown when the number of seconds a tab must stay active before its timer resets is invalid.",
-    "message": "Seconds before a tab's timer resets must be a whole number greater than or equal to 1"
+    "message": "Seconds before a tab's timer resets must be a whole number greater than or equal to 0"
   },
   "settings_setmaxTabs_error_invalid": {
     "description": "Error shown when invalid max tabs setting is supplied.",

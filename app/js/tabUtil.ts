@@ -227,15 +227,6 @@ export function makeWindowPersistKey(tabs: chrome.tabs.Tab[]): string | undefine
 export type SelectedTab = { id: number; since: number };
 
 /**
- * How long a tab must stay selected before its timer resets, or 0 to reset it right away.
- */
-export function getResetDelayMs(): number {
-  return settings.get("debounceOnActivated")
-    ? settings.get("debounceOnActivatedSeconds") * 1000
-    : 0;
-}
-
-/**
  * Returns the ID of the active tab in the last focused window, or `undefined` if that window is
  * not accessible (e.g. a private window).
  */

@@ -2,16 +2,16 @@ import "./OpenTabRow.css";
 import { Button, OverlayTrigger, Tooltip } from "react-bootstrap";
 import type { TabCondition, TabRule } from "../tabRules";
 import TabGroupIndicator, { getTabGroupColor } from "./TabGroupIndicator";
+import { type TabLockStatus, hasBeenSelectedFor, shouldFreezeActiveTabTimer } from "../tabUtil";
 import { type TabRowHandle, animateRowHeight, fadeIn, rotateChevron } from "./rowAnimations";
 import { useContext, useImperativeHandle, useRef } from "react";
 import TabFavicon from "../TabFavicon";
-import type { TabLockStatus } from "../tabUtil";
 import { UseNowContext } from "./LockTab";
 import cx from "classnames";
 import { inactiveMs } from "../activeHours";
 import settings from "../settings";
-import { shouldFreezeActiveTabTimer } from "../tabUtil";
 import usePauseTimesQuery from "../api/usePauseTimesQuery";
+import useSelectedTabQuery from "../api/useSelectedTabQuery";
 import useSetting from "../useSetting";
 import { useStorageSyncPersistQuery } from "../storage";
 import useTabLockStatus from "../useTabLockStatus";
@@ -53,7 +53,9 @@ export default function OpenTabRow({
   const tabLockStatus = useTabLockStatus(tab);
   const { data: syncPersistData } = useStorageSyncPersistQuery();
   const { data: pauseTimes } = usePauseTimesQuery();
+  const { data: selectedTab } = useSelectedTabQuery();
   const activeHours = useSetting("activeHours");
+  const resetDelayMs = useSetting("debounceOnActivatedSeconds") * 1000;
   const now = useContext(UseNowContext);
   const tabTime = tabTimeProp ?? now;
   const paused = syncPersistData?.paused;
@@ -78,6 +80,12 @@ export default function OpenTabRow({
   const timeRemaining = -1 * Math.round((cutOff - tabTime) / 1000);
   const isOverdue =
     !tabLockStatus.locked && !windowLocked && !paused && !outsideActiveHours && timeRemaining < 0;
+
+  const awaitingReset =
+    resetDelayMs > 0 &&
+    (selectedTab == null ||
+      selectedTab.id !== tab.id ||
+      !hasBeenSelectedFor(selectedTab, resetDelayMs, now));
 
   const titleCellRef = useRef<HTMLTableCellElement>(null);
   const titleCellContentRef = useRef<HTMLDivElement>(null);
@@ -176,7 +184,10 @@ export default function OpenTabRow({
             isTabActive={tab.active}
             staleAfterMs={staleAfterMs}
             timerFrozen={
-              tab.active && isInLastFocusedWindow && shouldFreezeActiveTabTimer(timeRemaining)
+              tab.active &&
+              isInLastFocusedWindow &&
+              !awaitingReset &&
+              shouldFreezeActiveTabTimer(timeRemaining)
             }
             tabLockStatus={tabLockStatus}
             tabsWillAutoClose={tabsWillAutoClose}

@@ -1,16 +1,13 @@
 import { type ActiveHours, inactiveMs, isWithinActiveHours } from "./activeHours";
 import { LEGACY_RULE_SETTINGS, type LegacyRuleSettings } from "./tabRules";
-import { setTabTime, shiftTabTimes } from "./actions/localStorageActions";
 import settings, { SETTINGS_DEFAULTS, buildTabRulesFromStoredLegacySettings } from "./settings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import AsyncLock from "async-lock";
 import { TabTimes } from "./types";
 import { getStorageSyncPersist } from "./queries";
+import { shiftTabTimes } from "./actions/localStorageActions";
 import { useEffect } from "react";
+import { withStorageLock } from "./storageLock";
 
-/* Give an (arbitrary) maxExecutionTime to ensure no dead locks occur. Throwing an error is better
- * than a permanent deadlock. */
-export const ASYNC_LOCK = new AsyncLock({ maxExecutionTime: 5_000 });
 const STORAGE_LOCAL_VERSION = 1;
 
 export async function migrateLocal() {
@@ -20,23 +17,25 @@ export async function migrateLocal() {
   if (storageVersion == null) {
     // Move `tabTimes` from legacy "redux-persist" object into a root key so it can be read/written
     // without having to read the entirety of stored tabs.
-    await ASYNC_LOCK.acquire(["local.tabTimes", "persist:localStorage"], async () => {
-      let nextTabTimes;
-      const data = await chrome.storage.local.get("persist:localStorage");
-      const persistLocalStorage = data["persist:localStorage"];
-      if (persistLocalStorage != null && "tabTimes" in persistLocalStorage) {
-        nextTabTimes = persistLocalStorage.tabTimes;
-        delete persistLocalStorage.tabTimes;
-        await chrome.storage.local.set({ "persist:localStorage": persistLocalStorage });
-      } else {
-        nextTabTimes = {};
-      }
+    await withStorageLock("persist:localStorage", () =>
+      withStorageLock("tabTimes", async () => {
+        let nextTabTimes;
+        const data = await chrome.storage.local.get("persist:localStorage");
+        const persistLocalStorage = data["persist:localStorage"];
+        if (persistLocalStorage != null && "tabTimes" in persistLocalStorage) {
+          nextTabTimes = persistLocalStorage.tabTimes;
+          delete persistLocalStorage.tabTimes;
+          await chrome.storage.local.set({ "persist:localStorage": persistLocalStorage });
+        } else {
+          nextTabTimes = {};
+        }
 
-      await chrome.storage.local.set({
-        storageVersion: STORAGE_LOCAL_VERSION,
-        tabTimes: nextTabTimes,
-      });
-    });
+        await chrome.storage.local.set({
+          storageVersion: STORAGE_LOCAL_VERSION,
+          tabTimes: nextTabTimes,
+        });
+      }),
+    );
 
     console.debug("[migrateLocal]: Migrated to version 1");
   }
@@ -80,7 +79,7 @@ export function mutateStorageSyncPersist({
   key: string;
   value: unknown;
 }): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:settings", async () => {
+  return withStorageLock("persist:settings", async () => {
     const data = await chrome.storage.sync.get({ "persist:settings": {} });
     return chrome.storage.sync.set({
       "persist:settings": { ...data["persist:settings"], [key]: value },
@@ -157,7 +156,7 @@ function shiftTabTimesForActiveHours(
   activeHours: ActiveHours,
   waitForActiveHours: boolean,
 ): Promise<void> {
-  return ASYNC_LOCK.acquire("local.tabTimes", async () => {
+  return withStorageLock("tabTimes", async () => {
     const now = Date.now();
     const [clock, { paused }] = await Promise.all([
       chrome.storage.local.get<ClockState>(CLOCK_STATE_DEFAULTS),
@@ -228,50 +227,6 @@ export async function unpauseExtension(): Promise<void> {
     mutateStorageSyncPersist({ key: "paused", value: false }),
     chrome.storage.local.remove("pausedAt"),
   ]);
-}
-
-export function lockTabId(tabId: number) {
-  return ASYNC_LOCK.acquire("persist:settings", async () => {
-    const { lockedIds } = await chrome.storage.sync.get({ lockedIds: [] });
-    if (tabId > 0 && lockedIds.indexOf(tabId) === -1) {
-      lockedIds.push(tabId);
-      await chrome.storage.sync.set({ lockedIds });
-    }
-  });
-}
-
-export async function unlockTabId(tabId: number) {
-  await ASYNC_LOCK.acquire("persist:settings", async () => {
-    const { lockedIds } = await chrome.storage.sync.get({ lockedIds: [] });
-    if (lockedIds.indexOf(tabId) !== -1) {
-      lockedIds.splice(lockedIds.indexOf(tabId), 1);
-      await chrome.storage.sync.set({ lockedIds });
-    }
-  });
-
-  // Reset tab time so the freshly-unlocked tab is not immediately wrangled.
-  await setTabTime(String(tabId), Date.now());
-}
-
-export function lockWindowId(windowId: number): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:settings", async () => {
-    const { lockedWindowIds } = await chrome.storage.sync.get({ lockedWindowIds: [] });
-    if (windowId > 0 && lockedWindowIds.indexOf(windowId) === -1) {
-      lockedWindowIds.push(windowId);
-      await chrome.storage.sync.set({ lockedWindowIds });
-    }
-  });
-}
-
-export function unlockWindowId(windowId: number): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:settings", async () => {
-    const { lockedWindowIds } = await chrome.storage.sync.get({ lockedWindowIds: [] });
-    const index = lockedWindowIds.indexOf(windowId);
-    if (index !== -1) {
-      lockedWindowIds.splice(index, 1);
-      await chrome.storage.sync.set({ lockedWindowIds });
-    }
-  });
 }
 
 const STORAGE_LOCAL_PERSIST_QUERY_KEY = ["storageLocalQuery", { type: "persist" }];

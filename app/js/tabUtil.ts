@@ -19,8 +19,8 @@ import settings, {
   SettingsSchema,
   SettingsSchemaWrangleOption,
 } from "./settings";
-import { ASYNC_LOCK } from "./storage";
 import newTabPages from "./newTabPages";
+import { withStorageLock } from "./storageLock";
 
 export const AVERAGE_TAB_BYTES_SIZE = 600;
 
@@ -181,7 +181,7 @@ export function wrangleCandidates(
   tabRules: TabRulesConfig,
 ): Promise<WrangleNowResult> {
   if (!candidates.length) return Promise.resolve({ savedTabs: [], tabs: [] });
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
+  return withStorageLock("persist:localStorage", async () => {
     const available = candidates.filter((tab) => !isTabClosing(tab));
     const openIds = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
     const tabs = available.filter((tab) => tab.id != null && openIds.has(tab.id));
@@ -192,7 +192,7 @@ export function wrangleCandidates(
 
 // Explicit tab commands share the same lock, but can retry a cancelled close immediately.
 export function wrangleTabsAndPersist(tabs: chrome.tabs.Tab[]): Promise<chrome.tabs.Tab[]> {
-  return ASYNC_LOCK.acquire("persist:localStorage", () => persistWrangle(tabs));
+  return withStorageLock("persist:localStorage", () => persistWrangle(tabs));
 }
 
 async function persistWrangle(

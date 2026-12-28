@@ -1,12 +1,12 @@
 import "./LockTab.css";
 import { createContext, useEffect, useMemo, useRef, useState } from "react";
-import { lockTabId, lockWindowId, unlockTabId, unlockWindowId } from "../storage";
 import settings, { type LockTabSortOrderOption } from "../settings";
 import { Dropdown } from "react-bootstrap";
 import MinimumTabsBadge from "./MinimumTabsBadge";
 import WindowCard from "./WindowCard";
 import cx from "classnames";
 import { isWithinActiveHours } from "../activeHours";
+import { setTabTimes } from "../actions/localStorageActions";
 import { useGetTabLockStatus } from "../useTabLockStatus";
 import useSetting from "../useSetting";
 import { useStorageSyncQuery } from "../storage";
@@ -201,14 +201,6 @@ export default function LockTab({ collapsedGroupIds, setCollapsedGroupIds }: Loc
   const { data: syncData } = useStorageSyncQuery();
   const lockedWindowIds: Set<number> = new Set(syncData?.lockedWindowIds ?? []);
 
-  async function toggleWindow(windowId: number) {
-    if (lockedWindowIds.has(windowId)) {
-      await unlockWindowId(windowId);
-    } else {
-      await lockWindowId(windowId);
-    }
-  }
-
   async function toggleTab(
     windowId: number,
     tab: chrome.tabs.Tab,
@@ -231,15 +223,15 @@ export default function LockTab({ collapsedGroupIds, setCollapsedGroupIds }: Loc
     }
 
     // Toggle only the tabs that are manually lockable.
-    await Promise.all(
-      tabsToToggle
-        .filter((tab) => settings.isTabManuallyLockable(tab))
-        .map((tab) => {
-          if (tab.id == null) return Promise.resolve();
-          else if (selected) return lockTabId(tab.id);
-          else return unlockTabId(tab.id);
-        }),
-    );
+    const lockableTabs = tabsToToggle.filter((tab) => settings.isTabManuallyLockable(tab));
+    if (selected) {
+      await settings.lockTabs(lockableTabs);
+    } else {
+      const tabIds = lockableTabs.flatMap((tab) => tab.id ?? []);
+      // Restart their timers first so the tabs are not wrangled as soon as they are unlocked.
+      await setTabTimes(tabIds.map(String), Date.now());
+      await settings.unlockTabs(tabIds);
+    }
 
     lastSelectedTabRef.current = tab;
   }
@@ -336,7 +328,7 @@ export default function LockTab({ collapsedGroupIds, setCollapsedGroupIds }: Loc
               tabs={tabs}
               tabTimes={tabTimesQuery.data}
               totalUnlockedTabCount={unlockedTabCount}
-              onToggle={toggleWindow}
+              onToggle={(windowId) => settings.toggleWindow(windowId)}
               onToggleGroupCollapsed={toggleGroupCollapsed}
               onToggleTab={toggleTab}
             />

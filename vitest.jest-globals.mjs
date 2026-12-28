@@ -15,3 +15,18 @@ globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}
 };
+
+// jsdom has no Web Locks. Runs tasks for the same lock one at a time.
+const lastTasks = new Map();
+Object.defineProperty(globalThis.navigator, "locks", {
+  value: {
+    request(name, task) {
+      const result = (lastTasks.get(name) ?? Promise.resolve()).then(() => task());
+      lastTasks.set(
+        name,
+        result.catch(() => {}),
+      );
+      return result;
+    },
+  },
+});

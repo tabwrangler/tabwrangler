@@ -207,3 +207,77 @@ describe("storage changes", () => {
     expect(Settings.get("minTabs")).toBe(3);
   });
 });
+
+describe("locked IDs", () => {
+  let stored: { lockedIds?: number[]; lockedWindowIds?: number[] };
+
+  beforeEach(async () => {
+    resetSettings();
+    stored = {};
+    (chrome.storage.sync.get as Mock).mockImplementation((defaults) =>
+      Promise.resolve({ ...defaults, ...stored }),
+    );
+    (chrome.storage.sync.set as Mock).mockImplementation((items) => {
+      Object.assign(stored, items);
+      return Promise.resolve();
+    });
+    await Settings.init();
+  });
+
+  const tab = (id: number) => ({ id }) as chrome.tabs.Tab;
+
+  test("two concurrent window toggles cancel each other", async () => {
+    await Promise.all([Settings.toggleWindow(7), Settings.toggleWindow(7)]);
+    expect(stored.lockedWindowIds).toEqual([]);
+  });
+
+  test("two concurrent tab toggles cancel each other", async () => {
+    await Promise.all([Settings.toggleTabs([tab(1)]), Settings.toggleTabs([tab(1)])]);
+    expect(stored.lockedIds).toEqual([]);
+  });
+
+  test("toggles stored IDs in one write without adding a manual lock to a pinned tab", async () => {
+    stored.lockedIds = [1, 4];
+    await Settings.toggleTabs([tab(1), tab(2), { ...tab(3), pinned: true }]);
+    expect(stored.lockedIds).toEqual([4, 2]);
+    expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps IDs another page locked that have not reached the cache yet", async () => {
+    stored.lockedIds = [1];
+    await Settings.lockTab(tab(2));
+    expect(stored.lockedIds).toEqual([1, 2]);
+  });
+
+  test("keeps every ID when tabs are locked and unlocked at the same time", async () => {
+    stored.lockedIds = [1];
+    await Promise.all([Settings.lockTab(tab(2)), Settings.unlockTab(1), Settings.lockTab(tab(3))]);
+    expect(stored.lockedIds).toEqual([2, 3]);
+  });
+
+  test("locks many tabs with one write", async () => {
+    await Settings.lockTabs([tab(1), tab(2), tab(3)]);
+    expect(stored.lockedIds).toEqual([1, 2, 3]);
+    expect(chrome.storage.sync.set).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not write when nothing changes", async () => {
+    stored.lockedIds = [1];
+    await Settings.lockTab(tab(1));
+    await Settings.unlockTab(2);
+    await Settings.unlockWindow(3);
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+  });
+
+  test("moves a lock to a tab's new ID", async () => {
+    stored.lockedIds = [1, 2];
+    await Settings.replaceTabId(1, 3);
+    expect(stored.lockedIds).toEqual([3, 2]);
+  });
+
+  test("removes locks of tabs that no longer exist", async () => {
+    stored.lockedIds = [1, 2];
+    await Settings.cleanupLockedIds([tab(2)]);
+    expect(stored.lockedIds).toEqual([2]);
+  });
+});

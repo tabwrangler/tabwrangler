@@ -1,114 +1,81 @@
 import { SessionTab, TabTimes, TabWithIndex } from "../types";
+import { StorageLocalPersistState, getStorageLocalPersist } from "../queries";
 import { getRestorableGroupId, serializeTab } from "../util";
-import { ASYNC_LOCK } from "../storage";
-import { getStorageLocalPersist } from "../queries";
+import { omit, sortBy } from "lodash-es";
 import settings from "../settings";
+import { withStorageLock } from "../storageLock";
 
-export function removeAllSavedTabs(): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs: [],
-      },
-    });
+/**
+ * Changes closed tabs or statistics. Reads the current ones and writes the change back under a lock,
+ * so another change made at the same time is not lost.
+ */
+function updateLocalPersist(
+  update: (state: StorageLocalPersistState) => Partial<StorageLocalPersistState>,
+): Promise<void> {
+  return withStorageLock("persist:localStorage", async () => {
+    const state = await getStorageLocalPersist();
+    await chrome.storage.local.set({ "persist:localStorage": { ...state, ...update(state) } });
   });
 }
 
-export function removeSavedTabs(tabs: Array<chrome.tabs.Tab>) {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    const removedTabsSet = new Set(tabs.map(serializeTab));
-    // * Remove any tabs that are not in the action's array of tabs.
-    const nextSavedTabs = localStorage.savedTabs.filter(
-      (tab) => !removedTabsSet.has(serializeTab(tab)),
-    );
-
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs: nextSavedTabs,
-      },
-    });
+function updateTabTimes(update: (tabTimes: TabTimes) => TabTimes): Promise<void> {
+  return withStorageLock("tabTimes", async () => {
+    const { tabTimes } = await chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} });
+    await chrome.storage.local.set({ tabTimes: update(tabTimes) });
   });
+}
+
+function withoutTabs(savedTabs: chrome.tabs.Tab[], tabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] {
+  const removedTabs = new Set(tabs.map(serializeTab));
+  return savedTabs.filter((tab) => !removedTabs.has(serializeTab(tab)));
+}
+
+export function removeAllSavedTabs(): Promise<void> {
+  return updateLocalPersist(() => ({ savedTabs: [] }));
+}
+
+export function removeSavedTabs(tabs: Array<chrome.tabs.Tab>): Promise<void> {
+  return updateLocalPersist(({ savedTabs }) => ({ savedTabs: withoutTabs(savedTabs, tabs) }));
 }
 
 export function insertSavedTabsAt(tabsWithIndices: TabWithIndex[]): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    const savedTabs = [...localStorage.savedTabs];
-
-    // Sort by index ascending so insertions don't affect subsequent indices
-    const sorted = [...tabsWithIndices].sort((a, b) => a.index - b.index);
-
-    // Insert each tab at its original index
-    sorted.forEach(({ tab, index }) => {
-      // Clamp index to valid range in case array has changed
-      const insertAt = Math.min(index, savedTabs.length);
-      savedTabs.splice(insertAt, 0, tab);
+  return updateLocalPersist((state) => {
+    const savedTabs = [...state.savedTabs];
+    // Ascending so insertions don't affect later indices. An index past the end inserts at the end.
+    sortBy(tabsWithIndices, "index").forEach(({ tab, index }) => {
+      savedTabs.splice(index, 0, tab);
     });
-
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs,
-      },
-    });
-  });
-}
-
-export function setSavedTabs(savedTabs: Array<chrome.tabs.Tab>): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs,
-      },
-    });
+    return { savedTabs };
   });
 }
 
 export function addSavedTabs(tabs: Array<chrome.tabs.Tab>): Promise<void> {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    const existingTabsSet = new Set(localStorage.savedTabs.map(serializeTab));
+  return updateLocalPersist(({ savedTabs }) => ({
+    savedTabs: [...savedTabs, ...withoutTabs(tabs, savedTabs)],
+  }));
+}
 
-    // Only add tabs that don't already exist
-    const tabsToAdd = tabs.filter((tab) => !existingTabsSet.has(serializeTab(tab)));
-
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs: [...localStorage.savedTabs, ...tabsToAdd],
-      },
-    });
-  });
+export function setSavedTabs(savedTabs: Array<chrome.tabs.Tab>): Promise<void> {
+  return updateLocalPersist(() => ({ savedTabs }));
 }
 
 export function openTabs(tabs: Array<chrome.tabs.Tab>): Promise<chrome.tabs.Tab[]> {
   return Promise.all(tabs.map((tab) => chrome.tabs.create({ active: false, url: tab.url })));
 }
 
-export function setTabTime(tabId: string, tabTime: number) {
-  return ASYNC_LOCK.acquire("local.tabTimes", async () => {
-    const { tabTimes } = await chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} });
-    await chrome.storage.local.set({
-      tabTimes: {
-        ...tabTimes,
-        [tabId]: tabTime,
-      },
-    });
-  });
+export function setTabTime(tabId: string, tabTime: number): Promise<void> {
+  return setTabTimes([tabId], tabTime);
 }
 
-export function shiftTabTimes(pausedAtMs: number) {
-  return ASYNC_LOCK.acquire("local.tabTimes", async () => {
-    const { tabTimes } = await chrome.storage.local.get<{ tabTimes: TabTimes }>({
-      tabTimes: {},
-    });
+export function setTabTimes(tabIds: string[], tabTime: number): Promise<void> {
+  return updateTabTimes((tabTimes) => ({
+    ...tabTimes,
+    ...Object.fromEntries(tabIds.map((tabId) => [tabId, tabTime])),
+  }));
+}
 
+export function shiftTabTimes(pausedAtMs: number): Promise<void> {
+  return updateTabTimes((tabTimes) => {
     const now = Date.now();
     const deltaMs = now - pausedAtMs;
     const shifted: TabTimes = {};
@@ -122,74 +89,38 @@ export function shiftTabTimes(pausedAtMs: number) {
       shifted[tabId] = Math.max(shiftedTimeMs, minShiftedTimeMs);
     }
     console.debug(`[shiftTabTimes] Shifted tabTimes by ${deltaMs}ms pause`);
-    await chrome.storage.local.set({ tabTimes: shifted });
+    return shifted;
   });
 }
 
-export function setTabTimes(tabIds: string[], tabTime: number) {
-  return ASYNC_LOCK.acquire("local.tabTimes", async () => {
-    const { tabTimes } = await chrome.storage.local.get<{ tabTimes: TabTimes }>({
-      tabTimes: {},
-    });
-    tabIds.forEach((tabId) => {
-      tabTimes[tabId] = tabTime;
-    });
-    await chrome.storage.local.set({
-      tabTimes,
-    });
-  });
+// Keeps the time remaining when the browser gives a tab a new ID.
+export function replaceTabTime(removedTabId: number, addedTabId: number): Promise<void> {
+  return updateTabTimes(({ [removedTabId]: tabTime, ...tabTimes }) => ({
+    ...tabTimes,
+    [addedTabId]: tabTime,
+  }));
 }
 
-export function incrementTotalTabsRemoved() {
-  return ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        totalTabsRemoved: localStorage.totalTabsRemoved + 1,
-      },
-    });
-  });
+export function removeTabTime(tabId: string): Promise<void> {
+  return updateTabTimes((tabTimes) => omit(tabTimes, tabId));
 }
 
-export function removeTabTime(tabId: string) {
-  return ASYNC_LOCK.acquire("local.tabTimes", async () => {
-    const { tabTimes } = await chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} });
-    delete tabTimes[tabId];
-    await chrome.storage.local.set({
-      tabTimes,
-    });
-  });
+export function incrementTotalTabsRemoved(): Promise<void> {
+  return updateLocalPersist(({ totalTabsRemoved }) => ({ totalTabsRemoved: totalTabsRemoved + 1 }));
 }
 
 export async function unwrangleTabs(sessionTabs: Array<SessionTab>): Promise<void> {
-  await ASYNC_LOCK.acquire("persist:localStorage", async () => {
-    const localStorage = await getStorageLocalPersist();
-    const installDate = localStorage.installDate;
-    let countableTabsUnwrangled = 0;
-    sessionTabs.forEach((sessionTab) => {
-      // Count only those tabs closed after install date because users who upgrade will not have
-      // an accurate count of all tabs closed. The updaters' install dates will be the date of
-      // the upgrade, after which point TW will keep an accurate count of closed tabs.
+  const tabs = sessionTabs.map((sessionTab) => sessionTab.tab);
+  await updateLocalPersist(({ installDate, savedTabs, totalTabsUnwrangled }) => ({
+    savedTabs: withoutTabs(savedTabs, tabs),
+    // Count only those tabs closed after install date because users who upgrade will not have
+    // an accurate count of all tabs closed. The updaters' install dates will be the date of
+    // the upgrade, after which point TW will keep an accurate count of closed tabs.
+    totalTabsUnwrangled:
+      totalTabsUnwrangled +
       // @ts-expect-error `closedAt` is a TW expando property on tabs
-      if (sessionTab.tab.closedAt >= installDate) countableTabsUnwrangled++;
-    });
-
-    const removedTabsSet = new Set(sessionTabs.map((sessionTab) => serializeTab(sessionTab.tab)));
-    // * Remove any tabs that are not in the action's array of tabs.
-    const nextSavedTabs = localStorage.savedTabs.filter(
-      (tab) => !removedTabsSet.has(serializeTab(tab)),
-    );
-
-    const totalTabsUnwrangled = localStorage.totalTabsUnwrangled;
-    await chrome.storage.local.set({
-      "persist:localStorage": {
-        ...localStorage,
-        savedTabs: nextSavedTabs,
-        totalTabsUnwrangled: totalTabsUnwrangled + countableTabsUnwrangled,
-      },
-    });
-  });
+      tabs.filter((tab) => tab.closedAt >= installDate).length,
+  }));
 
   const { browserStartedAt } = await chrome.storage.local.get<{ browserStartedAt?: number }>(
     "browserStartedAt",

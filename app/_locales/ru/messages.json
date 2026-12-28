@@ -191,10 +191,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "Создание пункта \"Tab Wrangler\" в контекстном меню"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "Перезапускать таймер вкладки только если она была активна на 1 секунду"
-  },
   "options_option_minTabs_option_givenWindow": {
     "description": "Label for option to count tabs per window",
     "message": "в данном окне"

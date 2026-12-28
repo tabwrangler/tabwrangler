@@ -1,5 +1,5 @@
-import { findTabsToWrangleNow, wrangleTabsAndPersist } from "./tabUtil";
-import { TabTimes } from "./types";
+import { TabTimes, WrangleNowResult } from "./types";
+import { findTabsToWrangleNow, wrangleCandidates, wrangleTabsAndPersist } from "./tabUtil";
 import settings from "./settings";
 
 export async function lockUnlockActiveTab(): Promise<void> {
@@ -19,11 +19,7 @@ export async function wrangleActiveTab(): Promise<void> {
   await wrangleTabsAndPersist(tabs);
 }
 
-// Returns the closed tabs and which of them were saved to the corral.
-export async function wrangleNow(): Promise<{
-  savedTabs: chrome.tabs.Tab[];
-  tabs: chrome.tabs.Tab[];
-}> {
+export async function wrangleNow(): Promise<WrangleNowResult> {
   const [tabs, [activeTab], { tabTimes }] = await Promise.all([
     chrome.tabs.query({}),
     chrome.tabs.query({ active: true, lastFocusedWindow: true }),
@@ -32,13 +28,13 @@ export async function wrangleNow(): Promise<{
   const tabRules = settings.get("tabRules");
   const tabsToWrangle = findTabsToWrangleNow(tabTimes, tabs, activeTab?.id, {
     lockedIds: settings.get("lockedIds"),
+    lastTabBehavior: settings.get("lastTabBehavior"),
     lockedWindowIds: settings.get("lockedWindowIds"),
     minTabs: settings.get("minTabs"),
     minTabsStrategy: settings.get("minTabsStrategy"),
     tabRules,
   });
-  const savedTabs = await wrangleTabsAndPersist(tabsToWrangle, tabRules);
-  return { savedTabs, tabs: tabsToWrangle };
+  return wrangleCandidates(tabsToWrangle, tabRules);
 }
 
 export async function wrangleOtherTabs(): Promise<void> {

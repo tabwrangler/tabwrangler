@@ -171,10 +171,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "Criar um item de menu de contexto do \"Tab Wrangler\""
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "Reiniciar o cronômetro da aba somente após ela estar ativa por 1 segundo"
-  },
   "options_option_minTabs_option_givenWindow": {
     "description": "Label for option to count tabs per window",
     "message": "em uma janela específica"

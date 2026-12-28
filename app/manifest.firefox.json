@@ -59,7 +59,6 @@
     "idle"
   ],
   "permissions": [
-    "alarms",
     "contextMenus",
     "sessions",
     "storage",

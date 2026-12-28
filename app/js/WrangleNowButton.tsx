@@ -1,7 +1,7 @@
 import { OverlayTrigger, Tooltip } from "react-bootstrap";
 import { type WrangleNowSettings, findTabsToWrangleNow } from "./tabUtil";
 import Button from "react-bootstrap/Button";
-import Toast from "react-bootstrap/Toast";
+import Toast from "./Toast";
 import { ToastPortal } from "./ToastPortal";
 import useSetting from "./useSetting";
 import { useState } from "react";
@@ -17,6 +17,7 @@ export default function WrangleNowButton() {
   const [isWrangling, setIsWrangling] = useState(false);
 
   const wrangleNowSettings: WrangleNowSettings = {
+    lastTabBehavior: useSetting("lastTabBehavior"),
     lockedIds: useSetting("lockedIds"),
     lockedWindowIds: useSetting("lockedWindowIds"),
     minTabs: useSetting("minTabs"),

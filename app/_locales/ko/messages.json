@@ -167,10 +167,6 @@
     "description": "Label for checkbox to create a 'Tab Wrangler' context menu item",
     "message": "\"Tab Wrangler\"를 콘텍스트 메뉴에 추가"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "탭의 타이머가 1초 동안 활성화된 후에만 재설정"
-  },
   "options_option_minTabs_option_givenWindow": {
     "description": "Label for option to count tabs per window",
     "message": "창 하나에"

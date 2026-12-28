@@ -141,10 +141,6 @@
     "description": "Label for checkbox to clear the tab list after quitting the Browser",
     "message": "Aizverot pārlūkprogrammu, dzēst aizvērto ciļņu sarakstu"
   },
-  "options_option_debounceOnActivated_label": {
-    "description": "Label for checkbox to reset a tab's timer only after it's active for 1 second",
-    "message": "Atiestatīt cilnes taimeri tikai pēc tam, kad tā ir bijusi aktīva 1 sekundi"
-  },
   "options_option_minTabs_tabs": {
     "description": "Input title for minimum number of tabs",
     "message": "Jābūt skaitlim, kas ir lielāks vai vienāds ar 0"

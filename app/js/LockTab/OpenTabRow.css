@@ -39,3 +39,9 @@ button.OpenTabRow-group-indicator:focus-visible {
 button.OpenTabRow-group-indicator-collapsed > i {
   transform: rotate(-90deg);
 }
+
+.OpenTabRow-lock-reason {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-skip-ink: none;
+}

@@ -1,6 +1,6 @@
 import { ALWAYS_ACTIVE_HOURS, isWithinActiveHours } from "./js/activeHours";
+import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
 import {
-  ASYNC_LOCK,
   CLOCK_STATE_DEFAULTS,
   type ClockState,
   excludeInactiveHours,
@@ -10,8 +10,7 @@ import {
   onActiveHoursChanged,
   setIdle,
 } from "./js/storage";
-import { CHECK_TO_CLOSE_INTERVAL_MS, IDLE_PERMISSIONS } from "./js/constants";
-import { RuntimeMessage, UnwrangleTabsResponse } from "./js/messages";
+import { RuntimeMessage, UnwrangleTabsResponse, WrangleNowResponse } from "./js/messages";
 import {
   type SelectedTab,
   findSelectedTabId,
@@ -27,10 +26,9 @@ import {
   trackSelectedTab,
   updateClosedCount,
   updateLastAccessed,
-  wrangleTabs,
+  wrangleCandidates,
 } from "./js/tabUtil";
 import { SessionTab, TabTimes } from "./js/types";
-import { getStorageLocalPersist, getStorageSyncPersist } from "./js/queries";
 import {
   lockUnlockActiveTab,
   lockUnlockCurrentWindow,
@@ -39,12 +37,20 @@ import {
   wrangleOtherTabs,
   wrangleTabsToRight,
 } from "./js/commands";
-import { removeAllSavedTabs, unwrangleTabs } from "./js/actions/localStorageActions";
+import {
+  removeAllSavedTabs,
+  replaceTabTime,
+  unwrangleTabs,
+} from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
+import { getStorageSyncPersist } from "./js/queries";
 import { getTabOutcome } from "./js/tabRules";
+import { isBrowserInBackground } from "./js/browserFocus";
+import newTabPages from "./js/newTabPages";
 import settings from "./js/settings";
 import tabGroupTitles from "./js/tabGroupTitles";
+import { withStorageLock } from "./js/storageLock";
 
 const menus = new Menus();
 
@@ -189,29 +195,9 @@ chrome.tabs.onCreated.addListener((tab: chrome.tabs.Tab) => {
 
 chrome.tabs.onRemoved.addListener(removeTab);
 
-chrome.tabs.onReplaced.addListener(function replaceTab(addedTabId: number, removedTabId: number) {
-  ASYNC_LOCK.acquire(["local.tabTimes", "persist:settings"], async () => {
-    // Read from both storage areas in parallel (they are independent).
-    const [{ lockedIds }, { tabTimes }] = await Promise.all([
-      chrome.storage.sync.get({ lockedIds: [] }),
-      chrome.storage.local.get<{ tabTimes: TabTimes }>({ tabTimes: {} }),
-    ]);
-
-    // Replace tab ID in array of locked IDs if the removed tab was locked
-    if (lockedIds.indexOf(removedTabId) !== -1) {
-      lockedIds.splice(lockedIds.indexOf(removedTabId), 1, addedTabId);
-      await chrome.storage.sync.set({ lockedIds });
-      console.debug("[onReplaced] Re-locked tab: removedId, addedId", removedTabId, addedTabId);
-    }
-
-    // Replace tab ID in object of tab times keeping the same time remaining for the added tab ID
-    tabTimes[addedTabId] = tabTimes[removedTabId];
-    delete tabTimes[removedTabId];
-    await chrome.storage.local.set({
-      tabTimes,
-    });
-    console.debug("[onReplaced] Replaced tab time: removedId, addedId", removedTabId, addedTabId);
-  });
+chrome.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) => {
+  settings.replaceTabId(removedTabId, addedTabId);
+  replaceTabTime(removedTabId, addedTabId);
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, _changeInfo, tab) => {
@@ -232,7 +218,12 @@ chrome.windows.onRemoved.addListener((windowId: number) => {
 
 chrome.commands.onCommand.addListener(async (command) => {
   // A command can be what starts the service worker, before startup has loaded settings.
-  await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
+  await Promise.all([
+    appWindows.init(),
+    newTabPages.init(),
+    settings.init(),
+    tabGroupTitles.init(),
+  ]);
   switch (command) {
     case "lock-unlock-active-tab":
       await lockUnlockActiveTab();
@@ -315,15 +306,37 @@ async function isIdle(): Promise<boolean> {
   return state !== "active";
 }
 
+async function isInBackground(): Promise<boolean> {
+  return settings.get("pauseWhenInBackground") && (await isBrowserInBackground());
+}
+
 let wasWithinActiveHours: boolean | undefined;
 let checkToCloseTimeout: NodeJS.Timeout | undefined;
-function scheduleCheckToClose() {
+function scheduleCheckToClose(delayMs = CHECK_TO_CLOSE_INTERVAL_MS) {
   if (checkToCloseTimeout != null) clearTimeout(checkToCloseTimeout);
-  checkToCloseTimeout = setTimeout(checkToClose, CHECK_TO_CLOSE_INTERVAL_MS);
+  checkToCloseTimeout = setTimeout(checkToClose, delayMs);
+}
+
+// Checks without waiting out the interval. Never alongside a running check: both would exclude the
+// same idle time.
+let checkToCloseRunning = false;
+let checkToCloseAgain = false;
+function checkToCloseNow() {
+  if (checkToCloseRunning) checkToCloseAgain = true;
+  else scheduleCheckToClose(0);
+}
+
+// Timers stop and resume as the browser goes to the background and comes back, not up to an
+// interval later.
+if (chrome.windows) {
+  chrome.windows.onFocusChanged.addListener(() => {
+    if (startupComplete && settings.get("pauseWhenInBackground")) checkToCloseNow();
+  });
 }
 
 async function checkToClose() {
   const startTime = Date.now();
+  checkToCloseRunning = true;
   try {
     const storageSyncPersist = await getStorageSyncPersist();
 
@@ -339,11 +352,12 @@ async function checkToClose() {
     // Extension is paused, no work needs to be done.
     if (storageSyncPersist.paused) return;
 
-    const idle = await isIdle();
+    // Time with another application in front is left out the same way as time spent idle.
+    const idle = (await isIdle()) || (await isInBackground());
     await setIdle(idle);
     if (idle) return;
 
-    const tabsToClose = await ASYNC_LOCK.acquire("local.tabTimes", async () => {
+    const tabsToClose = await withStorageLock("tabTimes", async () => {
       const [lastFocusedWindow, allWindows, { tabTimes }] = await Promise.all([
         // "last focused“ must be queried separately because "last focused" is not a property of
         // `Window`, only whether it is *currently* focused
@@ -443,13 +457,7 @@ async function checkToClose() {
     });
 
     if (tabsToClose.length > 0) {
-      await ASYNC_LOCK.acquire("persist:localStorage", async () => {
-        const storageLocalPersist = await getStorageLocalPersist();
-        wrangleTabs(storageLocalPersist, tabsToClose, settings.get("tabRules"));
-        await chrome.storage.local.set({
-          "persist:localStorage": storageLocalPersist,
-        });
-      });
+      await wrangleCandidates(tabsToClose, settings.get("tabRules"));
     }
   } catch (error) {
     console.error("[checkToClose]", error);
@@ -461,7 +469,9 @@ async function checkToClose() {
     // Record the last time the browser was seen running so startup can correctly compute the
     // offline gap to apply to migrated tab timestamps.
     chrome.storage.local.set({ lastSeenAt: Date.now() });
-    scheduleCheckToClose();
+    checkToCloseRunning = false;
+    scheduleCheckToClose(checkToCloseAgain ? 0 : undefined);
+    checkToCloseAgain = false;
   }
 }
 
@@ -473,7 +483,7 @@ async function checkToClose() {
 async function migratePersistedData(
   tabs: chrome.tabs.Tab[],
 ): Promise<{ tabsToRelock: chrome.tabs.Tab[]; windowIdsToRelock: number[] }> {
-  return await ASYNC_LOCK.acquire("local.tabTimes", async () => {
+  return await withStorageLock("tabTimes", async () => {
     const now = Date.now();
     const [
       windows,
@@ -607,6 +617,7 @@ async function startup() {
     settings.init(),
     tabGroupTitles.init(),
     appWindows.init(),
+    newTabPages.init(),
   ]);
 
   await Promise.all([updateIcon(), updateClosedCount()]);
@@ -627,36 +638,6 @@ async function startup() {
   scheduleCheckToClose();
 }
 
-// Keep the [service worker (Chrome) / background script (Firefox)] alive so background can check
-// for tabs to close frequently.
-// Self-contained workaround for https://crbug.com/1316588 (Apache License)
-// Source: https://bugs.chromium.org/p/chromium/issues/detail?id=1316588#c99
-let lastAlarm = 0;
-(async function lostEventsWatchdog() {
-  let quietCount = 0;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    await new Promise((resolve) => setTimeout(resolve, 65000));
-    const now = Date.now();
-    const age = now - lastAlarm;
-    console.debug(
-      lastAlarm === 0
-        ? `[lostEventsWatchdog]: first alarm`
-        : `[lostEventsWatchdog]: last alarm ${age / 1000}s ago`,
-    );
-    if (age < 95000) {
-      quietCount = 0; // alarm still works.
-    } else if (++quietCount >= 3) {
-      console.warn("[lostEventsWatchdog]: reloading!");
-      return chrome.runtime.reload();
-    } else {
-      chrome.alarms.create(`lostEventsWatchdog/${now}`, { delayInMinutes: 0.5 });
-    }
-  }
-})();
-
-chrome.alarms.onAlarm.addListener(() => (lastAlarm = Date.now()));
-
 async function handleUnwrangleTabs(
   sessionTabs: SessionTab[],
   sendResponse: (response: UnwrangleTabsResponse) => void,
@@ -670,6 +651,22 @@ async function handleUnwrangleTabs(
   }
 }
 
+async function handleWrangleNow(sendResponse: (response: WrangleNowResponse) => void) {
+  try {
+    // The message can be what starts the service worker, before startup has loaded settings.
+    await Promise.all([
+      appWindows.init(),
+      newTabPages.init(),
+      settings.init(),
+      tabGroupTitles.init(),
+    ]);
+    sendResponse({ ok: true, result: await wrangleNow() });
+  } catch (error) {
+    console.log("[runtime.onMessage]: Failed to wrangle now", error);
+    sendResponse({ error: String(error), ok: false });
+  }
+}
+
 chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
   if (message === "reload") {
     console.warn("[runtime.onMessage]: Manual reload");
@@ -678,6 +675,9 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
   } else if (typeof message === "object" && message.type === "unwrangleTabs") {
     handleUnwrangleTabs(message.sessionTabs, sendResponse);
     // Keeps the message channel open until `sendResponse` is called asynchronously
+    return true;
+  } else if (typeof message === "object" && message.type === "wrangleNow") {
+    handleWrangleNow(sendResponse);
     return true;
   } else return false;
 });

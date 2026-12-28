@@ -4,25 +4,26 @@ import {
   exportData,
   readImportFile,
 } from "../actions/importExportActions";
+import { ToastPortal, useToasts } from "../ToastPortal";
 import settings, { type SettingsSchema } from "../settings";
 import { useRef, useState } from "react";
 import ActiveHours from "./ActiveHours";
 import Button from "react-bootstrap/Button";
-import ButtonGroup from "react-bootstrap/ButtonGroup";
 import ExportConfirm from "./ExportConfirm";
 import FileSaver from "file-saver";
-import { IDLE_PERMISSIONS } from "../constants";
 import ImportConfirm from "./ImportConfirm";
-import ResetDelayOption from "./ResetDelayOption";
+import LastTabOption from "./LastTabOption";
+import PauseWhenOption from "./PauseWhenOption";
+import ResetTimerOption from "./ResetTimerOption";
+import SegmentedControl from "./SegmentedControl";
 import TabRules from "./TabRules";
 import TabWrangleOption from "./TabWrangleOption";
-import Toast from "react-bootstrap/Toast";
-import { ToastPortal } from "../ToastPortal";
+import Toast from "../Toast";
 import cx from "classnames";
 import { exportFileName } from "../actions/importExportActions";
 import { mutateStorageSyncPersist } from "../storage";
 import { useDebounceCallback } from "@react-hook/debounce";
-import useIdlePermissionQuery from "../api/useIdlePermissionQuery";
+import useDraftInput from "../useDraftInput";
 import { useMutation } from "@tanstack/react-query";
 import useSetting from "../useSetting";
 import { useStorageLocalPersistQuery } from "../storage";
@@ -46,14 +47,8 @@ export default function OptionsTab() {
   const [pendingImportFileName, setPendingImportFileName] = useState("");
   const [showImportConfirm, setShowImportConfirm] = useState(false);
   const [pendingImportError, setPendingImportError] = useState<Error | null>(null);
-  const importExportAlertTimeoutRef = useRef<number>(null);
   const theme: string = syncPersistData?.theme ?? "system";
-  const [errors, setErrors] = useState<Error[]>([]);
-  const [importExportAlertVisible, setImportExportAlertVisible] = useState(false);
-  const [importExportErrors, setImportExportErrors] = useState<Error[]>([]);
-  const [importExportOperationName, setImportExportOperationName] = useState("");
-  const saveAlertTimeoutRef = useRef<number>(null);
-  const [saveAlertVisible, setSaveAlertVisible] = useState(false);
+  const toasts = useToasts();
 
   const savedMaxTabs = useSetting("maxTabs");
   const minTabsStrategy = useSetting("minTabsStrategy");
@@ -73,23 +68,30 @@ export default function OptionsTab() {
   });
 
   async function saveSetting<K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) {
-    if (saveAlertTimeoutRef.current != null) {
-      window.clearTimeout(saveAlertTimeoutRef.current);
-    }
-
     try {
       await settings.set(key, value);
     } catch (err) {
-      if (err instanceof Error) setErrors([...errors, err]);
+      if (err instanceof Error) {
+        toasts.showError(
+          "saveSettingError",
+          chrome.i18n.getMessage("options_errorSavingSettings"),
+          err,
+        );
+      }
       return;
     }
 
-    setErrors([]);
-    setSaveAlertVisible(true);
-    saveAlertTimeoutRef.current = window.setTimeout(() => {
-      setSaveAlertVisible(false);
-    }, 1000);
+    toasts.hide("saveSettingError");
   }
+
+  const minTabsDraft = useDraftInput(
+    useSetting("minTabs"),
+    (value) => {
+      saveSetting("minTabs", value);
+    },
+    // 0 closes every stale tab, too drastic to fall into by clearing the field.
+    { revertWhenEmpty: true },
+  );
 
   const debouncedHandleSettingsChange = useDebounceCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -107,27 +109,30 @@ export default function OptionsTab() {
     debouncedHandleSettingsChange(event);
   }
 
-  function importExportDataWithFeedback<T>(
+  function showImportExportError(err: Error) {
+    toasts.showError("importExportError", chrome.i18n.getMessage("options_errorImportExport"), err);
+  }
+
+  async function importExportDataWithFeedback<T>(
     operationName: string,
     func: (arg: T) => Promise<unknown>,
     funcArg: T,
     onSuccess?: (blob: string | Blob) => void,
   ) {
-    if (importExportAlertTimeoutRef.current != null) {
-      window.clearTimeout(importExportAlertTimeoutRef.current);
+    toasts.hide("importExportError");
+    toasts.show("importExport", {
+      autohide: true,
+      bg: "success",
+      children: <Toast.Body>{operationName}</Toast.Body>,
+      delay: 2000,
+    });
+
+    try {
+      const blob = (await func(funcArg)) as Blob;
+      onSuccess?.(blob);
+    } catch (err) {
+      showImportExportError(err as Error);
     }
-
-    setImportExportErrors([]);
-    setImportExportAlertVisible(true);
-    setImportExportOperationName(operationName);
-
-    (func(funcArg) as Promise<Blob>)
-      .then((blob: Blob) => {
-        if (onSuccess != null) onSuccess(blob);
-      })
-      .catch((err: Error) => {
-        setImportExportErrors((currImportExportErrors) => [...currImportExportErrors, err]);
-      });
   }
 
   function handleExportData({ includeClosedTabs }: { includeClosedTabs: boolean }) {
@@ -150,7 +155,7 @@ export default function OptionsTab() {
   function handleImportFile(event: React.FormEvent<HTMLInputElement>) {
     const input = event.target as HTMLInputElement;
     const fileName = input.files?.[0]?.name ?? "";
-    setImportExportErrors([]);
+    toasts.hide("importExportError");
     readImportFile(event)
       .then((parsed) => {
         setPendingImportFileName(fileName);
@@ -163,7 +168,7 @@ export default function OptionsTab() {
           setPendingImportFileName(fileName);
           setPendingImportError(err);
         } else {
-          setImportExportErrors((currImportExportErrors) => [...currImportExportErrors, err]);
+          showImportExportError(err);
         }
       })
       .finally(() => {
@@ -195,45 +200,32 @@ export default function OptionsTab() {
     <>
       <div className="tab-pane active" key={formsKey}>
         <form>
-          <label className="form-label">
+          <div className="form-label" id="theme-label">
             <strong>{chrome.i18n.getMessage("options_option_theme_label")}</strong>
-          </label>
-          <div className="mb-2">
-            <ButtonGroup>
-              <Button
-                active={theme == null || theme === "system"}
-                type="button"
-                variant={theme == null || theme === "system" ? "secondary" : "outline-secondary"}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "system" });
-                }}
-              >
-                {chrome.i18n.getMessage("options_option_theme_system")}
-              </Button>
-              <Button
-                active={theme === "light"}
-                type="button"
-                variant={theme === "light" ? "secondary" : "outline-secondary"}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "light" });
-                }}
-              >
-                <i className="fas fa-sun me-1" />
-                {chrome.i18n.getMessage("options_option_theme_light")}
-              </Button>
-              <Button
-                active={theme === "dark"}
-                type="button"
-                variant={theme === "dark" ? "secondary" : "outline-secondary"}
-                onClick={() => {
-                  persistSettingMutation.mutate({ key: "theme", value: "dark" });
-                }}
-              >
-                <i className="fas fa-moon me-1" />
-                {chrome.i18n.getMessage("options_option_theme_dark")}
-              </Button>
-            </ButtonGroup>
           </div>
+          <SegmentedControl
+            aria-labelledby="theme-label"
+            className="mb-2"
+            onChange={(value) => {
+              persistSettingMutation.mutate({ key: "theme", value });
+            }}
+            options={(
+              [
+                { icon: null, value: "system" },
+                { icon: "fa-sun", value: "light" },
+                { icon: "fa-moon", value: "dark" },
+              ] as const
+            ).map(({ icon, value }) => ({
+              label: (
+                <>
+                  {icon != null && <i className={`fas ${icon} me-1`} />}
+                  {chrome.i18n.getMessage(`options_option_theme_${value}`)}
+                </>
+              ),
+              value,
+            }))}
+            value={theme}
+          />
           <div className="form-check form-switch mb-3">
             <input
               className="form-check-input"
@@ -250,8 +242,9 @@ export default function OptionsTab() {
           </div>
         </form>
         <TabRules onSaveSetting={saveSetting} />
+        <ResetTimerOption onSaveSetting={saveSetting} />
         <form>
-          <label className="form-label mt-3" htmlFor="minTabs">
+          <label className="form-label mt-2" htmlFor="minTabs">
             <strong>{chrome.i18n.getMessage("options_option_minTabs_label")}</strong>
           </label>
           <div className="row align-items-center mb-1">
@@ -259,13 +252,13 @@ export default function OptionsTab() {
               <div className="input-group">
                 <input
                   className="form-control"
-                  defaultValue={settings.get("minTabs")}
                   id="minTabs"
                   min="0"
                   name="minTabs"
-                  onChange={handleSettingsChange}
+                  required
                   title={chrome.i18n.getMessage("options_option_minTabs_tabs")}
                   type="number"
+                  {...minTabsDraft}
                 />
                 <div className="input-group-text">
                   {chrome.i18n.getMessage("options_option_minTabs_midLabel")}
@@ -292,8 +285,8 @@ export default function OptionsTab() {
               </div>
             </div>
           </div>
-          <ResetDelayOption onSaveSetting={saveSetting} />
-          <PauseWhenIdleOption onSaveSetting={saveSetting} />
+          <LastTabOption onSaveSetting={saveSetting} />
+          <PauseWhenOption onSaveSetting={saveSetting} />
         </form>
         <ActiveHours onSaveSetting={saveSetting} />
         <h5 className="mt-3">{chrome.i18n.getMessage("tabCorral_name")}</h5>
@@ -427,40 +420,6 @@ export default function OptionsTab() {
       </div>
 
       <ToastPortal>
-        <Toast bg="danger" show={errors.length > 0}>
-          <Toast.Body>
-            <strong>{chrome.i18n.getMessage("options_errorSavingSettings")}</strong>
-            <ul className="mb-0">
-              {errors.map((error, i) => (
-                <li key={i}>{error.message}</li>
-              ))}
-            </ul>
-          </Toast.Body>
-        </Toast>
-        <Toast bg="danger" show={importExportErrors.length > 0}>
-          <Toast.Body>
-            <strong>{chrome.i18n.getMessage("options_errorImportExport")}</strong>
-            <ul className="mb-0">
-              {importExportErrors.map((error, i) => (
-                <li key={i}>{error.message}</li>
-              ))}
-            </ul>
-          </Toast.Body>
-        </Toast>
-        <Toast
-          autohide
-          bg="success"
-          delay={2000}
-          onClose={() => {
-            setImportExportAlertVisible(false);
-          }}
-          show={importExportAlertVisible}
-        >
-          <Toast.Body>{importExportOperationName}</Toast.Body>
-        </Toast>
-        <Toast bg="success" show={saveAlertVisible}>
-          <Toast.Body className="text-light">{chrome.i18n.getMessage("options_saving")}</Toast.Body>
-        </Toast>
         <Toast bg="primary" show={maxTabs !== savedMaxTabs}>
           <Toast.Body className="d-flex align-items-center justify-content-between">
             <div className="text-light">{chrome.i18n.getMessage("options_unsavedChanges")}</div>
@@ -476,43 +435,5 @@ export default function OptionsTab() {
         </Toast>
       </ToastPortal>
     </>
-  );
-}
-
-function PauseWhenIdleOption({
-  onSaveSetting,
-}: {
-  onSaveSetting: <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
-}) {
-  const pauseWhenIdle = useSetting("pauseWhenIdle");
-  const { data: hasIdlePermission } = useIdlePermissionQuery();
-
-  async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
-    if (event.target.checked) {
-      // Must be requested synchronously in the event handler. Firefox rejects permission requests
-      // made outside of a user gesture.
-      const granted = await chrome.permissions.request(IDLE_PERMISSIONS);
-      if (granted) onSaveSetting("pauseWhenIdle", true);
-    } else {
-      onSaveSetting("pauseWhenIdle", false);
-      await chrome.permissions.remove(IDLE_PERMISSIONS);
-    }
-  }
-
-  return (
-    <div className="form-check form-switch mb-1">
-      <input
-        checked={pauseWhenIdle && hasIdlePermission === true}
-        className="form-check-input"
-        id="pauseWhenIdle"
-        name="pauseWhenIdle"
-        onChange={handleChange}
-        role="switch"
-        type="checkbox"
-      />
-      <label className="form-check-label" htmlFor="pauseWhenIdle">
-        {chrome.i18n.getMessage("options_option_pauseWhenIdle_label")}
-      </label>
-    </div>
   );
 }

@@ -17,3 +17,14 @@ $form-select-sm-scale: divide($form-select-padding-x-sm, $form-select-padding-x)
   background-size: 16px * $form-select-sm-scale 12px * $form-select-sm-scale;
   padding-right: $form-select-indicator-padding * $form-select-sm-scale;
 }
+
+// Toasts render in groups that keep their order. The groups have no box of their own, so the toasts
+// lay out as a single stack.
+.toast-group {
+  display: contents;
+
+  // Each toast brings the space above it, which lets it animate in without knowing its neighbors.
+  > .toast {
+    margin-top: $toast-spacing;
+  }
+}

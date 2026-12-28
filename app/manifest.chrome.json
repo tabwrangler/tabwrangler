@@ -44,7 +44,6 @@
     "idle"
   ],
   "permissions": [
-    "alarms",
     "contextMenus",
     "favicon",
     "sessions",

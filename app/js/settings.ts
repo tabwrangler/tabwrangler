@@ -8,10 +8,13 @@ import {
   type TabRulesConfig,
   buildTabRulesFromLegacySettings,
   getStaleAfterMs,
+  getTabOutcome,
   isTabRulesConfig,
   withElseRule,
 } from "./tabRules";
+import { isEqual, union, without } from "lodash-es";
 import Menus from "./menus";
+import { withStorageLock } from "./storageLock";
 
 export type LockTabSortOrderOption =
   | "alpha"
@@ -20,6 +23,7 @@ export type LockTabSortOrderOption =
   | "reverseChrono"
   | "reverseTabOrder"
   | "tabOrder";
+export type LastTabBehaviorOption = "closeWindow" | "newTab";
 export type MinTabsStrategyOption = "allWindows" | "givenWindow";
 export type SettingsSchemaWrangleOption = "exactURLMatch" | "hostnameAndTitleMatch" | "withDupes";
 
@@ -30,6 +34,7 @@ export interface SettingsSchema {
   debounceOnActivatedSeconds: number;
   filterAudio: boolean;
   filterGroupedTabs: boolean;
+  lastTabBehavior: LastTabBehaviorOption;
   lockedIds: number[];
   lockedWindowIds: number[];
   lockTabSortOrder: LockTabSortOrderOption | null;
@@ -38,6 +43,7 @@ export interface SettingsSchema {
   minTabsStrategy: MinTabsStrategyOption;
   minutesInactive: number;
   pauseWhenIdle: boolean;
+  pauseWhenInBackground: boolean;
   purgeClosedTabs: boolean;
   secondsInactive: number;
   showBadgeCount: boolean;
@@ -68,6 +74,11 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Superseded by `tabRules`; read only to migrate.
   filterGroupedTabs: false,
 
+  // What Tab Wrangler does when it would close all tabs of a window:
+  // * "closeWindow" (default) - close them all, and the window closes
+  // * "newTab" - keep one tab and go to the New Tab page in it
+  lastTabBehavior: "closeWindow",
+
   // An array of tabids which have been explicitly locked by the user.
   lockedIds: defaultLockedIds,
 
@@ -91,8 +102,12 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Superseded by `tabRules`; read only to migrate.
   minutesInactive: 60,
 
-  // Stop tab timers from counting down while the browser is idle. Requires the "idle" permission.
+  // Stop tab timers from counting down while the computer is idle or locked. Requires the "idle"
+  // permission.
   pauseWhenIdle: false,
+
+  // Stop tab timers from counting down while another application is in front of the browser.
+  pauseWhenInBackground: false,
 
   // Save closed tabs in between browser sessions.
   purgeClosedTabs: false,
@@ -156,6 +171,10 @@ const LOCK_TAB_SORT_ORDERS: readonly unknown[] = [
   "reverseTabOrder",
   "tabOrder",
 ] satisfies LockTabSortOrderOption[];
+const LAST_TAB_BEHAVIORS: readonly unknown[] = [
+  "closeWindow",
+  "newTab",
+] satisfies LastTabBehaviorOption[];
 const MIN_TABS_STRATEGIES: readonly unknown[] = [
   "allWindows",
   "givenWindow",
@@ -193,6 +212,7 @@ const PORTABLE_SETTING_CHECKS: {
   debounceOnActivatedSeconds: (value) => isCount(value, 0),
   filterAudio: null,
   filterGroupedTabs: null,
+  lastTabBehavior: (value) => LAST_TAB_BEHAVIORS.includes(value),
   lockedIds: null,
   lockedWindowIds: null,
   lockTabSortOrder: (value) => value === null || LOCK_TAB_SORT_ORDERS.includes(value),
@@ -201,6 +221,7 @@ const PORTABLE_SETTING_CHECKS: {
   minTabsStrategy: (value) => MIN_TABS_STRATEGIES.includes(value),
   minutesInactive: null,
   pauseWhenIdle: isBoolean,
+  pauseWhenInBackground: isBoolean,
   purgeClosedTabs: isBoolean,
   secondsInactive: null,
   showBadgeCount: isBoolean,
@@ -250,6 +271,10 @@ export function buildTabRulesFromStoredLegacySettings(
 }
 
 const LEGACY_RULE_SETTINGS_SET = new Set<string>(LEGACY_RULE_SETTINGS);
+
+function validIds(ids: (number | undefined)[]): number[] {
+  return ids.filter((id): id is number => id != null && id > 0);
+}
 
 // This is a SINGLETON! It is imported both by backgrounnd.ts and by popup.tsx and used in both
 // environments.
@@ -330,20 +355,20 @@ const Settings = {
     return buildTabRulesFromStoredLegacySettings(this._stored) ?? SETTINGS_DEFAULTS.tabRules;
   },
 
-  async cleanupLockedIds(tabs: chrome.tabs.Tab[]): Promise<void> {
-    if (this.cache.lockedIds == null) return;
-
+  cleanupLockedIds(tabs: chrome.tabs.Tab[]): Promise<void> {
     // Remove any tab IDs from the `lockedIds` list that no longer exist so the collection does not
     // grow unbounded. This also ensures tab IDs that are reused are not inadvertently locked.
     const currTabIds = new Set(tabs.map((tab) => tab.id));
-    const nextLockedIds = this.cache.lockedIds.filter((lockedId) => {
-      const lockedIdExists = currTabIds.has(lockedId);
-      if (!lockedIdExists)
-        console.debug(`Locked tab ID ${lockedId} no longer exists; removing from 'lockedIds' list`);
-      return lockedIdExists;
-    });
-
-    await this.set("lockedIds", nextLockedIds);
+    return this._updateIds("lockedIds", (lockedIds) =>
+      lockedIds.filter((lockedId) => {
+        const lockedIdExists = currTabIds.has(lockedId);
+        if (!lockedIdExists)
+          console.debug(
+            `Locked tab ID ${lockedId} no longer exists; removing from 'lockedIds' list`,
+          );
+        return lockedIdExists;
+      }),
+    );
   },
 
   get<K extends keyof SettingsSchema>(key: K): SettingsSchema[K] {
@@ -370,52 +395,29 @@ const Settings = {
   },
 
   lockTab(tab: chrome.tabs.Tab): Promise<void> {
-    if (tab.id == null || tab.id <= 0) return Promise.resolve();
-    const lockedIds = this.get("lockedIds");
-    if (lockedIds.indexOf(tab.id) !== -1) return Promise.resolve();
-    return this.set("lockedIds", [...lockedIds, tab.id]);
+    return this.lockTabs([tab]);
   },
 
   lockTabs(tabs: chrome.tabs.Tab[]): Promise<void> {
-    const lockedIds = this.get("lockedIds");
-    const nextLockedIds = [...lockedIds];
-    for (const tab of tabs)
-      if (tab.id != null && tab.id > 0 && nextLockedIds.indexOf(tab.id) === -1)
-        nextLockedIds.push(tab.id);
-    return this.set("lockedIds", nextLockedIds);
+    return this._updateIds("lockedIds", (ids) => union(ids, validIds(tabs.map((tab) => tab.id))));
   },
 
   lockWindows(windowIds: number[]): Promise<void> {
-    const lockedWindowIds = this.get("lockedWindowIds");
-    const nextLockedWindowIds = [...lockedWindowIds];
-    for (const id of windowIds)
-      if (id > 0 && nextLockedWindowIds.indexOf(id) === -1) nextLockedWindowIds.push(id);
-    return this.set("lockedWindowIds", nextLockedWindowIds);
+    return this._updateIds("lockedWindowIds", (ids) => union(ids, validIds(windowIds)));
   },
 
   lockWindow(windowId: number): Promise<void> {
-    const lockedWindowIds = this.get("lockedWindowIds");
-    const nextLockedWindowIds = [...lockedWindowIds];
-    if (windowId > 0 && nextLockedWindowIds.indexOf(windowId) === -1) {
-      nextLockedWindowIds.push(windowId);
-    }
-    return this.set("lockedWindowIds", nextLockedWindowIds);
+    return this.lockWindows([windowId]);
   },
 
   toggleWindow(windowId: number): Promise<void> {
-    const lockedWindowIds = this.get("lockedWindowIds");
-    const index = lockedWindowIds.indexOf(windowId);
-    return index === -1 ? this.lockWindow(windowId) : this.unlockWindow(windowId);
+    return this._updateIds("lockedWindowIds", (ids) =>
+      ids.includes(windowId) ? without(ids, windowId) : union(ids, validIds([windowId])),
+    );
   },
 
   unlockWindow(windowId: number): Promise<void> {
-    const lockedWindowIds = this.get("lockedWindowIds");
-    const index = lockedWindowIds.indexOf(windowId);
-    if (index === -1) return Promise.resolve();
-    const nextLockedWindowIds = [...lockedWindowIds];
-    nextLockedWindowIds.splice(index, 1);
-    console.info(`[unlockWindow] Removed window ID ${windowId}`);
-    return this.set("lockedWindowIds", nextLockedWindowIds);
+    return this._updateIds("lockedWindowIds", (ids) => without(ids, windowId));
   },
 
   // Magic setter functions keyed by setting name. When `set` is called for one of these keys,
@@ -441,7 +443,7 @@ const Settings = {
       const storageQuota = Settings._getStorageQuota();
       const tabsUpperBound = Math.floor(storageQuota / AVERAGE_TAB_BYTES_SIZE);
 
-      if (isNaN(maxTabs) || maxTabs < 1) {
+      if (!isCount(maxTabs, 1)) {
         throw Error(
           chrome.i18n.getMessage("settings_setmaxTabs_error_invalid") ||
             "Error: settings.setmaxTabs",
@@ -458,7 +460,7 @@ const Settings = {
     },
 
     minTabs(minTabs: number): Promise<void> {
-      if (isNaN(minTabs) || minTabs < 0) {
+      if (!isCount(minTabs, 0)) {
         throw Error(
           chrome.i18n.getMessage("settings_setminTabs_error") || "Error: settings.setminTabs",
         );
@@ -518,24 +520,47 @@ const Settings = {
     return getStaleAfterMs(this.get("tabRules"), tab);
   },
 
-  toggleTabs(tabs: chrome.tabs.Tab[]) {
-    return Promise.all(
-      tabs.map((tab) => {
-        if (tab.id == null) return Promise.resolve();
-        else if (this.isTabLocked(tab)) return this.unlockTab(tab.id);
-        else return this.lockTab(tab);
-      }),
+  toggleTabs(tabs: chrome.tabs.Tab[]): Promise<void> {
+    return this._updateIds("lockedIds", (ids) => {
+      const nextIds = new Set(ids);
+      const tabRules = this.get("tabRules");
+      for (const tab of tabs) {
+        if (tab.id == null || tab.id <= 0) continue;
+        if (nextIds.has(tab.id)) nextIds.delete(tab.id);
+        else if (getTabOutcome(tab, tabRules)?.action !== "lock") nextIds.add(tab.id);
+      }
+      return [...nextIds];
+    });
+  },
+
+  // Keeps a locked tab locked when the browser gives it a new ID.
+  replaceTabId(removedTabId: number, addedTabId: number): Promise<void> {
+    return this._updateIds("lockedIds", (ids) =>
+      ids.map((id) => (id === removedTabId ? addedTabId : id)),
     );
   },
 
   unlockTab(tabId: number): Promise<void> {
-    const lockedIds = this.get("lockedIds");
-    const index = lockedIds.indexOf(tabId);
-    if (index === -1) return Promise.resolve();
+    return this.unlockTabs([tabId]);
+  },
 
-    const nextLockedIds = [...lockedIds];
-    nextLockedIds.splice(index, 1);
-    return this.set("lockedIds", nextLockedIds);
+  unlockTabs(tabIds: number[]): Promise<void> {
+    return this._updateIds("lockedIds", (ids) => without(ids, ...tabIds));
+  },
+
+  // Reads the IDs from storage, not `cache`, because another page may have just changed them. Writes
+  // only when they change because browsers limit how often sync storage can be written.
+  _updateIds(
+    key: "lockedIds" | "lockedWindowIds",
+    update: (ids: number[]) => number[],
+  ): Promise<void> {
+    return withStorageLock(key, async () => {
+      const { [key]: ids } = await chrome.storage.sync.get<
+        Pick<SettingsSchema, "lockedIds" | "lockedWindowIds">
+      >({ lockedIds: [], lockedWindowIds: [] });
+      const nextIds = update(ids);
+      if (!isEqual(ids, nextIds)) await this.set(key, nextIds);
+    });
   },
 };
 

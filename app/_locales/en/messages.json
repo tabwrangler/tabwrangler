@@ -518,6 +518,16 @@
     "description": "Choice for when a tab's timer resets after the tab becomes active: once it has been active for 1 second",
     "message": "After 1 second"
   },
+  "options_option_resetTimer_afterSeconds": {
+    "description": "Shown when 'Custom' is chosen for when a tab's timer resets after the tab becomes active. A number input replaces $seconds$, so put it where the number belongs in the sentence; text before or after it is optional. The number can be anything from 1 up, so use wording that fits any number, like an abbreviation of 'seconds'",
+    "message": "After $seconds$ seconds",
+    "placeholders": {
+      "seconds": {
+        "content": "$1",
+        "example": "30"
+      }
+    }
+  },
   "options_option_resetTimer_custom": {
     "description": "Choice for when a tab's timer resets after the tab becomes active: after a number of seconds the user enters",
     "message": "Custom"
@@ -529,10 +539,6 @@
   "options_option_resetTimer_label": {
     "description": "Label preceding a button group for choosing when a tab's timer resets after the tab becomes active. The choices are 'Immediately', 'After 1 second' and 'Custom'",
     "message": "After a tab becomes active, reset its timer:"
-  },
-  "options_option_resetTimer_seconds": {
-    "description": "Unit shown after the number field for how long a tab must stay active before its timer resets",
-    "message": "seconds"
   },
   "options_option_saveSortOrder": {
     "description": "Label for toggling saving sort order in Corral and Lock Tabs",

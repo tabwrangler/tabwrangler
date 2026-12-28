@@ -4,6 +4,8 @@ import useDraftInput from "../useDraftInput";
 import useSetting from "../useSetting";
 import { useState } from "react";
 
+const SECONDS_INPUT = "{seconds}";
+
 type ResetTimer = "immediately" | "afterOneSecond" | "custom";
 
 export default function ResetTimerOption({
@@ -40,6 +42,12 @@ export default function ResetTimerOption({
     { label: chrome.i18n.getMessage("options_option_resetTimer_custom"), value: "custom" },
   ];
 
+  // One message with the input in place of its number, so translations choose the word order.
+  const [beforeSeconds, afterSeconds] = chrome.i18n
+    .getMessage("options_option_resetTimer_afterSeconds", SECONDS_INPUT)
+    .split(SECONDS_INPUT)
+    .map((text) => text.trim());
+
   let selected: ResetTimer;
   if (savedSeconds === 0) selected = "immediately";
   else selected = isCustom || savedSeconds > 1 ? "custom" : "afterOneSecond";
@@ -58,29 +66,35 @@ export default function ResetTimerOption({
       <div className="mb-1" id="resetTimer-label">
         <strong>{chrome.i18n.getMessage("options_option_resetTimer_label")}</strong>
       </div>
-      <div className="d-flex flex-wrap align-items-center gap-2">
-        <SegmentedControl
-          aria-labelledby="resetTimer-label"
-          onChange={select}
-          options={CHOICES}
-          value={selected}
-        />
-        {selected === "custom" && (
-          <div className="input-group input-group-sm" style={{ width: "9rem" }}>
-            <input
-              aria-labelledby="resetTimer-label resetTimer-seconds"
-              className="form-control"
-              min="1"
-              step="1"
-              type="number"
-              {...secondsDraft}
-            />
-            <div className="input-group-text" id="resetTimer-seconds">
-              {chrome.i18n.getMessage("options_option_resetTimer_seconds")}
+      <SegmentedControl
+        aria-labelledby="resetTimer-label"
+        onChange={select}
+        options={CHOICES}
+        value={selected}
+      />
+      {selected === "custom" && (
+        <div className="input-group mt-2">
+          {beforeSeconds && (
+            <div className="input-group-text" id="resetTimer-beforeSeconds">
+              {beforeSeconds}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+          <input
+            aria-labelledby="resetTimer-label resetTimer-beforeSeconds resetTimer-afterSeconds"
+            className="form-control flex-grow-0"
+            min="1"
+            step="1"
+            style={{ width: "6rem" }}
+            type="number"
+            {...secondsDraft}
+          />
+          {afterSeconds && (
+            <div className="input-group-text" id="resetTimer-afterSeconds">
+              {afterSeconds}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

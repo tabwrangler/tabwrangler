@@ -54,6 +54,22 @@ describe("ResetTimerOption", () => {
     expect(secondsInput().value).toBe("30");
   });
 
+  test.each([
+    ["After $1 seconds", "After", "seconds"],
+    ["$1 秒後", undefined, "秒後"],
+    ["Seconds: $1", "Seconds:", undefined],
+  ])("puts the input where %j has the number", (message, before, after) => {
+    Object.assign(chrome.i18n, {
+      getMessage: (key: string, substitution: string) =>
+        key === "options_option_resetTimer_afterSeconds"
+          ? message.replace("$1", substitution)
+          : key,
+    });
+    renderWithSeconds(30);
+    expect(secondsInput().previousElementSibling?.textContent).toBe(before);
+    expect(secondsInput().nextElementSibling?.textContent).toBe(after);
+  });
+
   test("resets timers immediately", () => {
     renderWithSeconds(1);
     choose("immediately");

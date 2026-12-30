@@ -519,7 +519,7 @@
     "message": "After 1 second"
   },
   "options_option_resetTimer_afterSeconds": {
-    "description": "Shown when 'Custom' is chosen for when a tab's timer resets after the tab becomes active. A number input replaces $seconds$, so put it where the number belongs in the sentence; text before or after it is optional. The number can be anything from 1 up, so use wording that fits any number, like an abbreviation of 'seconds'",
+    "description": "Shown when 'Custom' is chosen for when a tab's timer resets after the tab becomes active. A number input replaces $seconds$, so put it where the number belongs in the sentence; text before or after it is optional. The number can be anything from 2 up, so use wording that fits any number, like an abbreviation of 'seconds'",
     "message": "After $seconds$ seconds",
     "placeholders": {
       "seconds": {

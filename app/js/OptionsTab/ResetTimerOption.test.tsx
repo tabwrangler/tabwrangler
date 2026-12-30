@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ResetTimerOption from "./ResetTimerOption";
+import { useState } from "react";
 
 const mockState: { settings: Record<string, unknown> } = vi.hoisted(() => ({ settings: {} }));
 vi.mock("../useSetting", () => ({ default: (key: string) => mockState.settings[key] }));
@@ -24,9 +25,22 @@ function secondsInput(): HTMLInputElement {
   return screen.getByRole("spinbutton") as HTMLInputElement;
 }
 
+// Renders again after each save, like the real `useSetting` does.
+function Options() {
+  const [, setSaveCount] = useState(0);
+  return (
+    <ResetTimerOption
+      onSaveSetting={(key, value) => {
+        onSaveSetting(key, value);
+        setSaveCount((count) => count + 1);
+      }}
+    />
+  );
+}
+
 function renderWithSeconds(seconds: number) {
   mockState.settings.debounceOnActivatedSeconds = seconds;
-  return render(<ResetTimerOption onSaveSetting={onSaveSetting} />);
+  return render(<Options />);
 }
 
 beforeEach(() => {
@@ -88,8 +102,8 @@ describe("ResetTimerOption", () => {
     renderWithSeconds(seconds);
     choose("custom");
     expect(pressed()).toEqual(["options_option_resetTimer_custom"]);
-    expect(secondsInput().value).toBe("1");
-    expect(mockState.settings.debounceOnActivatedSeconds).toBe(1);
+    expect(secondsInput().value).toBe("2");
+    expect(mockState.settings.debounceOnActivatedSeconds).toBe(2);
   });
 
   test("goes back to the previous custom delay", () => {
@@ -111,15 +125,7 @@ describe("ResetTimerOption", () => {
     expect(onSaveSetting.mock.calls).toEqual([["debounceOnActivatedSeconds", 30]]);
   });
 
-  test("keeps the input when 1 second is typed", () => {
-    renderWithSeconds(30);
-    fireEvent.change(secondsInput(), { target: { value: "1" } });
-    fireEvent.blur(secondsInput());
-    expect(onSaveSetting.mock.calls).toEqual([["debounceOnActivatedSeconds", 1]]);
-    expect(pressed()).toEqual(["options_option_resetTimer_custom"]);
-  });
-
-  test.each(["", "0", "-5"])("does not save %j and restores the saved delay", (value) => {
+  test.each(["", "0", "1", "-5"])("does not save %j and restores the saved delay", (value) => {
     renderWithSeconds(30);
     fireEvent.change(secondsInput(), { target: { value } });
     fireEvent.blur(secondsInput());

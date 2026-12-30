@@ -4,6 +4,7 @@ import useDraftInput from "../useDraftInput";
 import useSetting from "../useSetting";
 import { useState } from "react";
 
+const MIN_CUSTOM_SECONDS = 2;
 const SECONDS_INPUT = "{seconds}";
 
 type ResetTimer = "immediately" | "afterOneSecond" | "custom";
@@ -14,19 +15,16 @@ export default function ResetTimerOption({
   onSaveSetting: <K extends keyof SettingsSchema>(key: K, value: SettingsSchema[K]) => void;
 }) {
   const savedSeconds = useSetting("debounceOnActivatedSeconds");
-  // Kept apart from the saved seconds so "Custom" stays selected while its number is 1.
-  const [isCustom, setIsCustom] = useState(savedSeconds > 1);
   // What "Custom" goes back to when it is chosen again.
-  const [customSeconds, setCustomSeconds] = useState(Math.max(1, savedSeconds));
+  const [customSeconds, setCustomSeconds] = useState(Math.max(MIN_CUSTOM_SECONDS, savedSeconds));
 
   function saveCustom(seconds: number) {
-    setIsCustom(true);
     setCustomSeconds(seconds);
     onSaveSetting("debounceOnActivatedSeconds", seconds);
   }
 
   const secondsDraft = useDraftInput(savedSeconds, (seconds) => {
-    if (seconds > 0) saveCustom(seconds);
+    if (seconds >= MIN_CUSTOM_SECONDS) saveCustom(seconds);
   });
 
   // Declared here so `chrome` is available inside tests.
@@ -50,14 +48,14 @@ export default function ResetTimerOption({
 
   let selected: ResetTimer;
   if (savedSeconds === 0) selected = "immediately";
-  else selected = isCustom || savedSeconds > 1 ? "custom" : "afterOneSecond";
+  else if (savedSeconds === 1) selected = "afterOneSecond";
+  else selected = "custom";
 
   function select(resetTimer: ResetTimer) {
     if (resetTimer === "custom") {
       if (selected !== "custom") saveCustom(customSeconds);
       return;
     }
-    setIsCustom(false);
     onSaveSetting("debounceOnActivatedSeconds", resetTimer === "immediately" ? 0 : 1);
   }
 
@@ -82,7 +80,7 @@ export default function ResetTimerOption({
           <input
             aria-labelledby="resetTimer-label resetTimer-beforeSeconds resetTimer-afterSeconds"
             className="form-control flex-grow-0"
-            min="1"
+            min={MIN_CUSTOM_SECONDS}
             step="1"
             style={{ width: "6rem" }}
             type="number"

@@ -31,7 +31,7 @@ export interface SettingsSchema {
   activeHours: ActiveHours;
   corralTabSortOrder: string | null;
   createContextMenu: boolean;
-  debounceOnActivated: boolean;
+  debounceOnActivatedSeconds: number;
   filterAudio: boolean;
   filterGroupedTabs: boolean;
   lastTabBehavior: LastTabBehaviorOption;
@@ -65,8 +65,8 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Create a context menu for accessing Tab Wrangler functionality on click
   createContextMenu: true,
 
-  // wait 1 second before updating an active tab
-  debounceOnActivated: true,
+  // How long a tab must stay active before its timer resets, or 0 to reset it immediately
+  debounceOnActivatedSeconds: 1,
 
   // Superseded by `tabRules`; read only to migrate.
   filterAudio: true,
@@ -209,7 +209,7 @@ const PORTABLE_SETTING_CHECKS: {
   activeHours: isActiveHours,
   corralTabSortOrder: (value) => value === null || typeof value === "string",
   createContextMenu: isBoolean,
-  debounceOnActivated: isBoolean,
+  debounceOnActivatedSeconds: (value) => isCount(value, 0),
   filterAudio: null,
   filterGroupedTabs: null,
   lastTabBehavior: (value) => LAST_TAB_BEHAVIORS.includes(value),
@@ -427,6 +427,16 @@ const Settings = {
       if (nextCreateContextMenu) Menus.create();
       else Menus.destroy();
       return Settings.setValue("createContextMenu", nextCreateContextMenu);
+    },
+
+    debounceOnActivatedSeconds(seconds: number): Promise<void> {
+      if (!isCount(seconds, 0)) {
+        throw Error(
+          chrome.i18n.getMessage("settings_setdebounceOnActivatedSeconds_error") ||
+            "Error: settings.setdebounceOnActivatedSeconds",
+        );
+      }
+      return Settings.setValue("debounceOnActivatedSeconds", seconds);
     },
 
     maxTabs(maxTabs: number): Promise<void> {

@@ -289,6 +289,30 @@ describe("migrateSync", () => {
     expect((await chrome.storage.sync.get("tabRules")).tabRules).toEqual(stored);
   });
 
+  test("migrates resetting timers immediately to a delay of 0 seconds", async () => {
+    await chrome.storage.sync.set({ debounceOnActivated: false });
+    await migrateSync();
+    expect(await chrome.storage.sync.get(null)).toEqual({
+      debounceOnActivated: false,
+      debounceOnActivatedSeconds: 0,
+    });
+  });
+
+  test("leaves the default delay when timers reset after 1 second", async () => {
+    await chrome.storage.sync.set({ debounceOnActivated: true });
+    await migrateSync();
+    expect(await chrome.storage.sync.get(null)).toEqual({ debounceOnActivated: true });
+  });
+
+  test("leaves a delay that was already saved, even by another device", async () => {
+    await chrome.storage.sync.set({ debounceOnActivated: false, debounceOnActivatedSeconds: 30 });
+    await migrateSync();
+    const { debounceOnActivatedSeconds } = await chrome.storage.sync.get(
+      "debounceOnActivatedSeconds",
+    );
+    expect(debounceOnActivatedSeconds).toBe(30);
+  });
+
   test("does not write tabRules that exceed the sync quota for one item", async () => {
     await chrome.storage.sync.set({
       whitelist: Array.from({ length: 100 }, (_, i) => `example${i}.com/path`),

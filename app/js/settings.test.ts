@@ -41,6 +41,20 @@ describe("settings", () => {
     expect(() => Settings.set("maxTabs", 10000)).toThrowError();
   });
 
+  test.each([0, 30])("stores %j for debounceOnActivatedSeconds", (seconds) => {
+    Settings.set("debounceOnActivatedSeconds", seconds);
+    expect(Settings.get("debounceOnActivatedSeconds")).toBe(seconds);
+  });
+
+  test.each([-1, 1.5, NaN, "30"])(
+    "throws an exception when debounceOnActivatedSeconds is %j",
+    (seconds) => {
+      expect(() =>
+        Settings.set("debounceOnActivatedSeconds", seconds as unknown as number),
+      ).toThrowError();
+    },
+  );
+
   test("sets minTabs to 0", () => {
     Settings.set("minTabs", 0);
     expect(Settings.get("minTabs")).toBe(0);

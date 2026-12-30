@@ -11,20 +11,24 @@ import {
   setIdle,
 } from "./js/storage";
 import { RuntimeMessage, UnwrangleTabsResponse, WrangleNowResponse } from "./js/messages";
-import { SessionTab, TabTimes } from "./js/types";
 import {
+  type SelectedTab,
+  findSelectedTabId,
   findTabToFreeze,
   findTabsToCloseCandidates,
+  hasBeenSelectedFor,
   isTabLocked,
   makeTabPersistKey,
   makeWindowPersistKey,
   onNewTab,
   removeTab,
   resetTabTimesPastTimeout,
+  trackSelectedTab,
   updateClosedCount,
   updateLastAccessed,
   wrangleCandidates,
 } from "./js/tabUtil";
+import { SessionTab, TabTimes } from "./js/types";
 import {
   lockUnlockActiveTab,
   lockUnlockCurrentWindow,
@@ -40,7 +44,6 @@ import {
 } from "./js/actions/localStorageActions";
 import Menus from "./js/menus";
 import appWindows from "./js/appWindows";
-import { debounce } from "lodash-es";
 import { getStorageSyncPersist } from "./js/queries";
 import { getTabOutcome } from "./js/tabRules";
 import { isBrowserInBackground } from "./js/browserFocus";
@@ -109,7 +112,40 @@ async function updateIcon(tab?: chrome.tabs.Tab): Promise<void> {
   });
 }
 
-const debouncedUpdateLastAccessed = debounce(updateLastAccessed, 1000);
+// The tab selected in the last focused window and since when. Its timer resets once it has stayed
+// selected for the reset delay, so a tab that is only passed over keeps its countdown. Copied to
+// session storage for the UI and for when the service worker restarts.
+let selectedTab: SelectedTab | undefined;
+function setSelectedTab(nextSelectedTab: SelectedTab | undefined) {
+  if (nextSelectedTab === selectedTab) return;
+  selectedTab = nextSelectedTab;
+  if (selectedTab == null) chrome.storage.session.remove("selectedTab");
+  else chrome.storage.session.set({ selectedTab });
+}
+
+function getResetDelayMs(): number {
+  return settings.get("debounceOnActivatedSeconds") * 1000;
+}
+
+// Browsers fire a `setTimeout` with a longer delay immediately.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+let updateSelectedTabTimeout: NodeJS.Timeout | undefined;
+async function updateSelectedTab() {
+  // Not `tabs.query({ lastFocusedWindow: true })`: while the browser is in the background it can
+  // return a tab of another window than `getLastFocused`, which `checkToClose` and the UI use.
+  const lastFocusedWindow = await chrome.windows.getLastFocused({ populate: true });
+  if (updateSelectedTabTimeout != null) clearTimeout(updateSelectedTabTimeout);
+  const now = Date.now();
+  const tabId = findSelectedTabId([lastFocusedWindow], lastFocusedWindow.id);
+  setSelectedTab(trackSelectedTab(selectedTab, tabId, now));
+  if (selectedTab == null) return;
+
+  const remainingMs = selectedTab.since + getResetDelayMs() - now;
+  if (remainingMs > 0)
+    updateSelectedTabTimeout = setTimeout(updateSelectedTab, Math.min(remainingMs, MAX_TIMEOUT_MS));
+  else await updateLastAccessed(selectedTab.id);
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   // Without a known start time, conservatively treat every saved tab's group as stale
   const { browserStartedAt } = await chrome.storage.local.get("browserStartedAt");
@@ -129,9 +165,9 @@ chrome.tabs.onActivated.addListener(async function onActivated(tabInfo) {
   const generation = ++onActivatedGeneration;
   await Promise.all([appWindows.init(), settings.init(), tabGroupTitles.init()]);
 
-  // *Always* update last accessed because onActivated always matters for each tab
-  if (settings.get("debounceOnActivated")) debouncedUpdateLastAccessed(tabInfo.tabId);
-  else updateLastAccessed(tabInfo.tabId);
+  // *Always* track the tab because onActivated always matters for each tab
+  if (getResetDelayMs() === 0) updateLastAccessed(tabInfo.tabId);
+  updateSelectedTab();
 
   // Ignore any but the most recent callback.
   if (generation !== onActivatedGeneration) return;
@@ -166,6 +202,13 @@ chrome.tabs.onReplaced.addListener((addedTabId: number, removedTabId: number) =>
 
 chrome.tabs.onUpdated.addListener((_tabId, _changeInfo, tab) => {
   if (tab.active) updateIcon(tab);
+});
+
+// Switching windows selects another tab without firing `tabs.onActivated`.
+chrome.windows.onFocusChanged.addListener(async (windowId) => {
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  await settings.init();
+  await updateSelectedTab();
 });
 
 // Clean up locked window IDs when windows are closed.
@@ -328,9 +371,20 @@ async function checkToClose() {
       const lockedWindowIds = new Set(settings.get("lockedWindowIds"));
       const updatedAt = Date.now();
 
-      // Update active tab in last focused window to make sure it does not get closed.
+      // Update active tab in last focused window to make sure it does not get closed. Its timer
+      // only resets once it has been selected for the reset delay; until then its time is left as
+      // it was, so a tab that is only passed over keeps its countdown.
+      setSelectedTab(
+        trackSelectedTab(
+          selectedTab,
+          findSelectedTabId(allWindows, lastFocusedWindow.id),
+          updatedAt,
+        ),
+      );
+      const awaitingReset =
+        selectedTab != null && !hasBeenSelectedFor(selectedTab, getResetDelayMs(), updatedAt);
       const tabIdToFreeze = findTabToFreeze(allWindows, lastFocusedWindow.id, tabTimes);
-      if (tabIdToFreeze != null) tabTimes[String(tabIdToFreeze)] = updatedAt;
+      if (tabIdToFreeze != null && !awaitingReset) tabTimes[String(tabIdToFreeze)] = updatedAt;
 
       // Refresh tabs locked by a rule so they get a full timer once the rule stops matching, like
       // when audio stops or a tab is unpinned.
@@ -342,17 +396,22 @@ async function checkToClose() {
       // Outside active hours nothing closes, but the persist keys below are still stored so locks
       // and tab times survive a browser restart.
       let candidateTabs: chrome.tabs.Tab[] = [];
+      // While the selected tab waits for its reset, closing still sees it as just used.
+      const closingTabTimes =
+        awaitingReset && tabIdToFreeze != null
+          ? { ...tabTimes, [tabIdToFreeze]: updatedAt }
+          : tabTimes;
       const minTabsStrategy = settings.get("minTabsStrategy");
       if (withinActiveHours) {
         switch (minTabsStrategy) {
           case "allWindows":
             // * "allWindows" - sum tabs across all open browser windows
-            candidateTabs = findTabsToCloseCandidates(tabTimes, allTabs);
+            candidateTabs = findTabsToCloseCandidates(closingTabTimes, allTabs);
             break;
           case "givenWindow":
             // * "givenWindow" (default) - count tabs within any given window
             candidateTabs = allWindows.flatMap((win) =>
-              win.tabs == null ? [] : findTabsToCloseCandidates(tabTimes, win.tabs),
+              win.tabs == null ? [] : findTabsToCloseCandidates(closingTabTimes, win.tabs),
             );
             break;
           default:
@@ -545,9 +604,11 @@ async function migratePersistedData(
 async function startup() {
   // Session storage survives a service worker restart but is cleared when the browser restarts
   // (and when the extension is installed, updated, or reloaded).
-  const { startupCompletedAt } = await chrome.storage.session.get<{ startupCompletedAt?: number }>(
-    "startupCompletedAt",
-  );
+  const { selectedTab: storedSelectedTab, startupCompletedAt } = await chrome.storage.session.get<{
+    selectedTab?: SelectedTab;
+    startupCompletedAt?: number;
+  }>(["selectedTab", "startupCompletedAt"]);
+  selectedTab ??= storedSelectedTab;
   const isBrowserLaunch = startupCompletedAt == null;
 
   await Promise.all([

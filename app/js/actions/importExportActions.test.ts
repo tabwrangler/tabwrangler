@@ -136,7 +136,7 @@ describe("exportData", () => {
         activeHours: WEEKDAYS_9_TO_5,
         corralTabSortOrder: null,
         createContextMenu: true,
-        debounceOnActivated: true,
+        debounceOnActivatedSeconds: 1,
         lastTabBehavior: "closeWindow",
         lockTabSortOrder: null,
         maxTabs: 1000,

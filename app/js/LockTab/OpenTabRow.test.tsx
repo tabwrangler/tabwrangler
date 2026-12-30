@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ALWAYS_ACTIVE_HOURS } from "../activeHours";
 import OpenTabRow from "./OpenTabRow";
@@ -11,7 +11,11 @@ vi.mock("../storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../storage")>()),
   useStorageSyncPersistQuery: () => ({ data: { paused: false } }),
 }));
-vi.mock("../useSetting", () => ({ default: () => ALWAYS_ACTIVE_HOURS }));
+vi.mock("../useSetting", () => ({
+  default: (key: string) => (key === "activeHours" ? ALWAYS_ACTIVE_HOURS : 5),
+}));
+const mockSelectedTab: { data?: { id: number; since: number } } = vi.hoisted(() => ({}));
+vi.mock("../api/useSelectedTabQuery", () => ({ default: () => mockSelectedTab }));
 vi.mock("../useTabLockStatus", () => ({
   default: () => ({ locked: false }),
   useGetTabLockStatus: () => () => ({ locked: false }),
@@ -41,11 +45,26 @@ function renderRow(isInLastFocusedWindow: boolean) {
   );
 }
 
+beforeEach(() => {
+  mockSelectedTab.data = { id: 1, since: NOW - 5_000 };
+});
+
 describe("OpenTabRow", () => {
   test("shows the last focused window's active tab as frozen between background checks", () => {
     renderRow(true);
     expect(document.querySelector(".fa-snowflake")).not.toBeNull();
     expect(screen.getByText("00:10")).toBeTruthy();
+  });
+
+  test.each([
+    ["was selected too recently", { id: 1, since: NOW - 4_999 }],
+    ["is not tracked yet", undefined],
+    ["was selected after the tracked tab", { id: 2, since: NOW - 60_000 }],
+  ])("counts down while the tab %s for its timer to reset", (_, selectedTab) => {
+    mockSelectedTab.data = selectedTab;
+    renderRow(true);
+    expect(document.querySelector(".fa-snowflake")).toBeNull();
+    expect(screen.getByText("00:06")).toBeTruthy();
   });
 
   test("counts down active tabs in other windows", () => {

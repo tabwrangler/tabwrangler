@@ -47,6 +47,24 @@ export async function migrateLocal() {
  * overwrite what the first device migrated and the user has since edited.
  */
 export async function migrateSync() {
+  await migrateResetDelay();
+  await migrateTabRules();
+}
+
+// Replaces the boolean `debounceOnActivated` with `debounceOnActivatedSeconds`. Its `true` meant 1
+// second, which is the default, so only `false` has to be stored.
+async function migrateResetDelay() {
+  const { debounceOnActivated, debounceOnActivatedSeconds } = await chrome.storage.sync.get<{
+    debounceOnActivated?: boolean;
+    debounceOnActivatedSeconds?: number;
+  }>(["debounceOnActivated", "debounceOnActivatedSeconds"]);
+  if (debounceOnActivated !== false || debounceOnActivatedSeconds != null) return;
+
+  await chrome.storage.sync.set({ debounceOnActivatedSeconds: 0 });
+  console.debug("[migrateSync]: Migrated debounceOnActivated to debounceOnActivatedSeconds");
+}
+
+async function migrateTabRules() {
   // Replaces `filterAudio`, `filterGroupedTabs`, `minutesInactive`, `secondsInactive`, and
   // `whitelist` with `tabRules`. The legacy settings are left in place so downgrading keeps working.
   const { tabRules, ...stored } = await chrome.storage.sync.get<

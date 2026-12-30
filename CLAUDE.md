@@ -45,6 +45,7 @@ The UI sends messages (`app/js/messages.ts`) only for work that must run in the 
 | `local`   | `browserStartedAt`     | Timestamp of last browser start; saved `groupId`s older than it are stale                                                                          |
 | `local`   | `clockCheckedAt`       | `tabTimes` exclude time outside `activeHours` up to this timestamp                                                                                 |
 | `session` | `openedNewTabIds`      | IDs of New Tab pages opened to keep windows open (`lastTabBehavior`)                                                                               |
+| `session` | `selectedTab`          | Tab selected in the last focused window and since when, for the delay before its timer resets                                                      |
 | `session` | `startupCompletedAt`   | Timestamp startup last finished; absent means a browser launch, not a service worker restart                                                       |
 
 Storage has no transactions, so code that reads a key and writes back a change to it runs in
@@ -68,6 +69,11 @@ change.
 their matching rule's timeout, respects `minTabs` / `minTabsStrategy` (`"givenWindow"` counts per
 window; `"allWindows"` counts across all windows), and returns the oldest eligible tabs up to the
 configured `maxTabs` limit.
+
+The active tab in the last focused window never closes. Its timer resets only once it has stayed
+selected for `debounceOnActivatedSeconds`; until then `checkToClose` leaves its time in `tabTimes`
+as it was, so a tab that is only passed over keeps its countdown. `background.ts` tracks that tab
+(`trackSelectedTab`) and copies it to `selectedTab` in session storage for the UI.
 
 ### Tab Rules (`app/js/tabRules.ts`)
 

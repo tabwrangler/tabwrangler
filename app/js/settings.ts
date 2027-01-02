@@ -24,7 +24,7 @@ export type LockTabSortOrderOption =
   | "reverseTabOrder"
   | "tabOrder";
 export type LastTabBehaviorOption = "closeWindow" | "newTab";
-export type MinTabsStrategyOption = "allWindows" | "givenWindow";
+export type MinTabsStrategyOption = "allWindows" | "givenWindow" | "givenGroup";
 export type SettingsSchemaWrangleOption = "exactURLMatch" | "hostnameAndTitleMatch" | "withDupes";
 
 export interface SettingsSchema {
@@ -97,6 +97,7 @@ export const SETTINGS_DEFAULTS: SettingsSchema = {
   // Strategy for counting minTabs
   // * "allWindows" - sum tabs across all open browser windows
   // * "givenWindow" (default) - count tabs within any given window
+  // * "givenGroup" - count each tab group and the ungrouped tabs per window separately
   minTabsStrategy: "givenWindow",
 
   // Superseded by `tabRules`; read only to migrate.
@@ -178,6 +179,7 @@ const LAST_TAB_BEHAVIORS: readonly unknown[] = [
 const MIN_TABS_STRATEGIES: readonly unknown[] = [
   "allWindows",
   "givenWindow",
+  "givenGroup",
 ] satisfies MinTabsStrategyOption[];
 const WRANGLE_OPTIONS: readonly unknown[] = [
   "exactURLMatch",

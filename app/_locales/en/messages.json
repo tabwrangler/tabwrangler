@@ -213,6 +213,16 @@
       }
     }
   },
+  "extension_wrangleNow_title_none_givenGroup": {
+    "description": "Tooltip for the disabled Wrangle Now button when the minimum applies per tab group",
+    "message": "Nothing to wrangle: at least $minTabs$ unlocked tabs are left open in each group. Ungrouped tabs count together in each window.",
+    "placeholders": {
+      "minTabs": {
+        "content": "$1",
+        "example": "20"
+      }
+    }
+  },
   "options_activeHours_allDay": {
     "description": "Label for checkbox that makes a day active for all 24 hours, disabling its start and end time menus",
     "message": "All day"
@@ -453,6 +463,10 @@
   "options_option_minTabs_option_givenWindow": {
     "description": "Label for option to count tabs per window",
     "message": "in a given window"
+  },
+  "options_option_minTabs_option_givenGroup": {
+    "description": "Label for option to count tabs per tab group",
+    "message": "in a given tab group"
   },
   "options_option_minTabs_option_total": {
     "description": "Label for option to count tabs across all windows",

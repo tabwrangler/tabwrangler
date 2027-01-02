@@ -94,9 +94,8 @@ The Options tab lets you configure how Tab Wrangler behaves.
 
 - **Stale time**: How long a tab must be inactive before it becomes stale, meaning Tab Wrangler may
   close it. Set this in days, hours, minutes, and seconds.
-- **Minimum tabs**: The minimum number of tabs that must be open before Tab Wrangler starts closing
-  stale tabs. Choose whether this minimum applies to each window individually or to all windows
-  combined.
+- **Minimum tabs**: Choose how many unlocked tabs to keep in each window, across all windows, or
+  in each tab group. With the per-group option, ungrouped tabs count together in each window.
 - **Auto-Lock**: Add website addresses or domains that should never be auto-closed. Tabs with
   matching URLs are locked automatically.
 - **Tabs playing audio**: Choose whether to protect tabs that are playing audio from being closed.
@@ -127,6 +126,7 @@ usages are described in the following table:
 | `lockTabSortOrder`    | `null`                    | `null, 'chrono', 'reverseChrono', 'tabOrder', 'reverseTabOrder'` | Saved sort order for open tabs. When `null`, defaults to `'tabOrder'`                                  |
 | `maxTabs`             | `1000`                    | `0` <= `maxTabs` <= `1,000+`                                     | Maximum number of wrangled tabs to store - exact number determined by browser storage quota            |
 | `minTabs`             | `20`                      | `0` <= `minTabs`                                                 | Auto-close tabs only if there are more than this number open                                           |
+| `minTabsStrategy`     | `'givenWindow'`           | `'givenWindow'`, `'allWindows'`, `'givenGroup'`                    | Count unlocked tabs per window, across all windows, or per tab group                                 |
 | `paused`              | `false`                   |                                                                  | Whether TabWrangler is paused (shouldn't count down)                                                   |
 | `purgeClosedTabs`     | `false`                   |                                                                  | Whether to empty the closed tab list when the browser closes                                           |
 | `showBadgeCount`      | `false`                   |                                                                  | Whether to show the length of the closed tab list as a badge on the URL bar icon                       |

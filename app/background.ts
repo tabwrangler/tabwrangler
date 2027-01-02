@@ -341,24 +341,7 @@ async function checkToClose() {
 
       // Outside active hours nothing closes, but the persist keys below are still stored so locks
       // and tab times survive a browser restart.
-      let candidateTabs: chrome.tabs.Tab[] = [];
-      const minTabsStrategy = settings.get("minTabsStrategy");
-      if (withinActiveHours) {
-        switch (minTabsStrategy) {
-          case "allWindows":
-            // * "allWindows" - sum tabs across all open browser windows
-            candidateTabs = findTabsToCloseCandidates(tabTimes, allTabs);
-            break;
-          case "givenWindow":
-            // * "givenWindow" (default) - count tabs within any given window
-            candidateTabs = allWindows.flatMap((win) =>
-              win.tabs == null ? [] : findTabsToCloseCandidates(tabTimes, win.tabs),
-            );
-            break;
-          default:
-            minTabsStrategy satisfies never;
-        }
-      }
+      const candidateTabs = withinActiveHours ? findTabsToCloseCandidates(tabTimes, allTabs) : [];
 
       // Populate and cull `tabTimes` before storing again.
       // * Tab was missing from the object? the `tabs.query` will return it and its time will be

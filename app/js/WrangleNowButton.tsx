@@ -46,9 +46,7 @@ export default function WrangleNowButton() {
   let tooltipMessage;
   if (tabsToWrangle.length === 0) {
     tooltipMessage = chrome.i18n.getMessage(
-      wrangleNowSettings.minTabsStrategy === "allWindows"
-        ? "extension_wrangleNow_title_none_allWindows"
-        : "extension_wrangleNow_title_none_givenWindow",
+      `extension_wrangleNow_title_none_${wrangleNowSettings.minTabsStrategy}`,
       String(wrangleNowSettings.minTabs),
     );
   } else {

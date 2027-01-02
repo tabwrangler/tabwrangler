@@ -290,6 +290,11 @@ describe("parseImport", () => {
     });
   });
 
+  test("accepts the per-group minimum tabs setting", () => {
+    const parsed = parse(file({ settings: { minTabsStrategy: "givenGroup" } }));
+    expect(parsed.settings.minTabsStrategy).toBe("givenGroup");
+  });
+
   test("skips settings that are not exported, like locked tab IDs and legacy rule settings", () => {
     const parsed = parse(
       file({ settings: { lockedIds: [1], minTabs: 3, paused: false, whitelist: ["a"] } }),

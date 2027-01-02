@@ -5,7 +5,9 @@ import { Button } from "react-bootstrap";
 import MinimumTabsBadge from "./MinimumTabsBadge";
 import OpenTabRow from "./OpenTabRow";
 import { TabTimes } from "../types";
+import { countBy } from "lodash-es";
 import cx from "classnames";
+import { minTabsGroupKey } from "../tabUtil";
 import { prefersReducedMotion } from "../util";
 import settings from "../settings";
 import { useGetTabLockStatus } from "../useTabLockStatus";
@@ -51,10 +53,11 @@ export default function WindowCard({
   const minTabsStrategy = settings.get("minTabsStrategy");
   const segments = useMemo(() => groupTabsIntoSegments(tabs), [tabs]);
   const getTabLockStatus = useGetTabLockStatus();
-  const unlockedTabCount = tabs.filter((tab) => !getTabLockStatus(tab).locked).length ?? 0;
+  const unlockedTabs = tabs.filter((tab) => !getTabLockStatus(tab).locked);
+  const groupCounts =
+    minTabsStrategy === "givenGroup" ? countBy(unlockedTabs, minTabsGroupKey) : null;
   const relevantUnlockedCount =
-    minTabsStrategy === "allWindows" ? totalUnlockedTabCount : unlockedTabCount;
-  const tabsWillAutoClose = relevantUnlockedCount > minTabs;
+    minTabsStrategy === "allWindows" ? totalUnlockedTabCount : unlockedTabs.length;
   const tabRowRefs = useRef(new Map<number, TabRowHandle>());
   const collapsedRowRefs = useRef(new Map<number, FadeInHandle>());
   const collapsingRef = useRef(new Set<number>());
@@ -126,7 +129,10 @@ export default function WindowCard({
             tab={tab}
             tabGroup={tabGroup}
             tabTime={tabTimes == null || tab.id == null ? undefined : tabTimes[tab.id]}
-            tabsWillAutoClose={tabsWillAutoClose}
+            tabsWillAutoClose={
+              (groupCounts == null ? relevantUnlockedCount : groupCounts[minTabsGroupKey(tab)]) >
+              minTabs
+            }
             windowId={windowId}
             windowLocked={isLocked}
             onCollapseGroup={collapsible ? () => toggleGroupCollapsed(groupId) : undefined}
@@ -159,7 +165,7 @@ export default function WindowCard({
                     <MinimumTabsBadge
                       minTabs={minTabs}
                       minTabsStrategyState={{ minTabsStrategy, isWindowLocked: isLocked }}
-                      unlockedTabCount={unlockedTabCount}
+                      unlockedTabCount={unlockedTabs.length}
                     />
                   )}
                   <Button

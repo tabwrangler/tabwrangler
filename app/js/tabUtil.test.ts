@@ -661,6 +661,7 @@ describe("findTabsToCloseCandidates", () => {
   function mockSettings({
     lastTabBehavior = "closeWindow" as LastTabBehaviorOption,
     minTabs = 2,
+    minTabsStrategy = "givenWindow",
     stayOpen = 60_000,
   } = {}) {
     settings.get = vi.fn().mockImplementation((key: string) => {
@@ -669,6 +670,8 @@ describe("findTabsToCloseCandidates", () => {
           return lastTabBehavior;
         case "minTabs":
           return minTabs;
+        case "minTabsStrategy":
+          return minTabsStrategy;
         case "lockedIds":
           return [];
         case "lockedWindowIds":
@@ -720,6 +723,20 @@ describe("findTabsToCloseCandidates", () => {
       tabs,
     );
     expect(result).toHaveLength(2);
+  });
+
+  test("counts only unlocked tabs in each group and ungrouped tabs per window", () => {
+    mockSettings({ minTabs: 1, minTabsStrategy: "givenGroup" });
+    const tabs = [
+      createTab({ id: 1, groupId: 3, lastAccessed: 1 }),
+      createTab({ id: 2, groupId: 4 }),
+      createTab({ id: 3, groupId: 3, lastAccessed: 2 }),
+      createTab({ id: 4, groupId: 4, pinned: true }),
+      createTab({ id: 5, groupId: -1 }),
+      createTab({ id: 6, groupId: -1, windowId: 2 }),
+    ];
+    const times = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0 };
+    expect(findTabsToCloseCandidates(times, tabs)).toEqual([tabs[0]]);
   });
 
   test("includes active tabs in candidates when their timer has expired", () => {
@@ -937,6 +954,24 @@ describe("findTabsToWrangleNow", () => {
       makeSettings({ minTabs: 1, minTabsStrategy: "givenWindow" }),
     );
     expect(result.map((t) => t.id)).toEqual([1]);
+  });
+
+  test("leaves the minimum in each tab group when wrangling now", () => {
+    const tabs = [
+      createTab({ id: 1, groupId: 3 }),
+      createTab({ id: 2, groupId: 3 }),
+      createTab({ id: 3, groupId: 4 }),
+      createTab({ id: 4, groupId: -1 }),
+      createTab({ id: 5, groupId: -1 }),
+      createTab({ id: 6, groupId: -1, windowId: 2 }),
+    ];
+    const result = findTabsToWrangleNow(
+      { "1": 0, "2": 10, "3": 0, "4": 10, "5": 0, "6": 0 },
+      tabs,
+      1,
+      makeSettings({ minTabs: 1, minTabsStrategy: "givenGroup" }),
+    );
+    expect(result.map((tab) => tab.id)).toEqual([2, 5]);
   });
 
   test("keeps minTabs across windows with the allWindows strategy", () => {

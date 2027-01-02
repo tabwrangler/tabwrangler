@@ -268,7 +268,11 @@ export default function OptionsTab() {
                   id="minTabsStrategy"
                   name="minTabsStrategy"
                   onChange={(event) => {
-                    if (event.target.value !== "allWindows" && event.target.value !== "givenWindow")
+                    if (
+                      event.target.value !== "allWindows" &&
+                      event.target.value !== "givenWindow" &&
+                      event.target.value !== "givenGroup"
+                    )
                       return;
                     saveSetting("minTabsStrategy", event.target.value);
                   }}
@@ -280,6 +284,9 @@ export default function OptionsTab() {
                   </option>
                   <option value="givenWindow">
                     {chrome.i18n.getMessage("options_option_minTabs_option_givenWindow")}
+                  </option>
+                  <option value="givenGroup">
+                    {chrome.i18n.getMessage("options_option_minTabs_option_givenGroup")}
                   </option>
                 </select>
               </div>

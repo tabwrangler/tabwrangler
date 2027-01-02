@@ -7,7 +7,7 @@ import {
   shouldSaveToCorral,
 } from "./tabRules";
 import { TabTimes, WrangleNowResult } from "./types";
-import { countBy, sortBy } from "lodash-es";
+import { countBy, groupBy, sortBy } from "lodash-es";
 import {
   incrementTotalTabsRemoved,
   removeTabTime,
@@ -16,6 +16,7 @@ import {
 } from "./actions/localStorageActions";
 import settings, {
   type LastTabBehaviorOption,
+  type MinTabsStrategyOption,
   SettingsSchema,
   SettingsSchemaWrangleOption,
 } from "./settings";
@@ -357,6 +358,25 @@ function filterUnlockedTabs(
   );
 }
 
+// Ungrouped tabs share a minimum within their own window.
+export function minTabsGroupKey(tab: chrome.tabs.Tab): string {
+  return `${tab.windowId}:${tab.groupId > 0 ? tab.groupId : -1}`;
+}
+
+function groupTabsForMinimum(tabs: chrome.tabs.Tab[], strategy: MinTabsStrategyOption) {
+  switch (strategy) {
+    case "allWindows":
+      return [tabs];
+    case "givenWindow":
+      return Object.values(groupBy(tabs, (tab) => `window:${tab.windowId}`));
+    case "givenGroup":
+      return Object.values(groupBy(tabs, minTabsGroupKey));
+    default:
+      strategy satisfies never;
+      return [];
+  }
+}
+
 export function findTabsToCloseCandidates(
   tabTimes: TabTimes,
   tabs: chrome.tabs.Tab[],
@@ -373,18 +393,19 @@ export function findTabsToCloseCandidates(
     settings.get("lastTabBehavior"),
   );
 
-  if (unlockedTabs.length - minTabs <= 0) return [];
-
-  const candidates = unlockedTabs.filter((tab) => {
-    const tabTime = tab.id == null ? undefined : tabTimes[tab.id];
-    return tabTime != null && tabTime < now - settings.stayOpen(tab);
+  return groupTabsForMinimum(unlockedTabs, settings.get("minTabsStrategy")).flatMap((group) => {
+    const excess = group.length - minTabs;
+    if (excess <= 0) return [];
+    const candidates = group.filter((tab) => {
+      const tabTime = tab.id == null ? undefined : tabTimes[tab.id];
+      return tabTime != null && tabTime < now - settings.stayOpen(tab);
+    });
+    candidates.sort((a, b) => {
+      if (a.lastAccessed == null || b.lastAccessed == null) return 0;
+      return a.lastAccessed - b.lastAccessed;
+    });
+    return candidates.slice(0, excess);
   });
-  candidates.sort((a, b) => {
-    if (a.lastAccessed == null || b.lastAccessed == null) return 0;
-    return a.lastAccessed - b.lastAccessed;
-  });
-
-  return candidates.splice(0, unlockedTabs.length - minTabs);
 }
 
 /**
@@ -405,32 +426,15 @@ export function findTabsToWrangleNow(
     return (tabTimes[tab.id!] ?? now) + getStaleAfterMs(lockSettings.tabRules, tab);
   }
 
-  function findInGroup(groupTabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] {
-    const unlockedTabs = filterUnlockedTabs(groupTabs, lockSettings, lastTabBehavior);
-    const excess = unlockedTabs.length - minTabs;
+  const unlockedTabs = filterUnlockedTabs(tabs, lockSettings, lastTabBehavior);
+  return groupTabsForMinimum(unlockedTabs, minTabsStrategy).flatMap((group) => {
+    const excess = group.length - minTabs;
     if (excess <= 0) return [];
     return sortBy(
-      unlockedTabs.filter((tab) => tab.id != null && tab.id !== protectedTabId),
+      group.filter((tab) => tab.id != null && tab.id !== protectedTabId),
       staleAt,
     ).slice(0, excess);
-  }
-
-  switch (minTabsStrategy) {
-    case "allWindows":
-      return findInGroup(tabs);
-    case "givenWindow": {
-      const tabsByWindowId = new Map<number, chrome.tabs.Tab[]>();
-      for (const tab of tabs) {
-        const windowTabs = tabsByWindowId.get(tab.windowId) ?? [];
-        windowTabs.push(tab);
-        tabsByWindowId.set(tab.windowId, windowTabs);
-      }
-      return Array.from(tabsByWindowId.values()).flatMap(findInGroup);
-    }
-    default:
-      minTabsStrategy satisfies never;
-      return [];
-  }
+  });
 }
 
 export function sessionFuzzyMatchesTab(
